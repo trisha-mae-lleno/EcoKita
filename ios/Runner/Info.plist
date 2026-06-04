@@ -45,5 +45,7 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>EcoSort needs camera access to scan and classify household waste items in real time.</string>
 </dict>
 </plist>

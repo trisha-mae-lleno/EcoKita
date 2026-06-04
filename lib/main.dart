@@ -1,7 +1,17 @@
 import 'package:flutter/material.dart';
-import 'screens/main_layout.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'screens/login_screen.dart';
+import 'theme/theme_manager.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize Supabase
+  await Supabase.initialize(
+    url: 'https://spfkrkoefjmfktwsgvau.supabase.co',
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwZmtya29lZmptZmt0d3NndmF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgzMTU1MDgsImV4cCI6MjA5Mzg5MTUwOH0.gnX5QK7wzwR5AFONnCknvdl6kKHM2MJFm-pR4tSLjsQ',
+  );
+
   runApp(const EcoTradeApp());
 }
 
@@ -10,24 +20,19 @@ class EcoTradeApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Eco-Trade',
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF2FBFA), // Light green background
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF00A859), // Primary green
-          brightness: Brightness.light,
-        ),
-        fontFamily: 'Inter',
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-        ),
-      ),
-      themeMode: ThemeMode.light,
-      home: const MainLayout(),
-      debugShowCheckedModeBanner: false,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeManager.themeModeNotifier,
+      builder: (context, currentMode, _) {
+        return MaterialApp(
+          title: 'EcoKita',
+          theme: ThemeManager.lightTheme,
+          darkTheme: ThemeManager.darkTheme,
+          themeMode: currentMode,
+          home: const LoginScreen(),
+          debugShowCheckedModeBanner: false,
+        );
+      },
     );
   }
 }
+

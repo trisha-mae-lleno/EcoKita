@@ -1,0 +1,516 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class DatabaseService extends ChangeNotifier {
+  static final DatabaseService instance = DatabaseService._internal();
+  DatabaseService._internal() {
+    _loadMockScanHistory();
+    _initListener();
+    fetchHaulers();
+  }
+
+  final SupabaseClient _client = Supabase.instance.client;
+
+  // Local caching variables (for offline / blank database / graceful fallback)
+  String? _cachedUserId;
+  String _cachedName = 'Maria Clara';
+  String _cachedEmail = 'maria.clara@example.com';
+  String _cachedProvince = 'Metro Manila';
+  String _cachedCity = 'Makati City';
+  String _cachedBarangay = 'Brgy. San Lorenzo';
+  int _cachedEcoPoints = 0;
+  int _cachedScansCount = 0;
+  int _cachedPickupsCount = 0;
+
+  bool _isLoggedIn = false;
+  bool get isLoggedIn => _isLoggedIn;
+  String? get currentUserId => _cachedUserId;
+
+  String get userName => _cachedName;
+  String get userEmail => _cachedEmail;
+  String get userProvince => _cachedProvince;
+  String get userCity => _cachedCity;
+  String get userBarangay => _cachedBarangay;
+  String get completeAddress => '$_cachedBarangay, $_cachedCity, $_cachedProvince';
+
+  int get ecoPoints => _cachedEcoPoints;
+  int get scansCount => _cachedScansCount;
+  int get pickupsCount => _cachedPickupsCount;
+
+  List<Map<String, dynamic>> _scanHistory = [];
+  List<Map<String, dynamic>> get scanHistory => _scanHistory;
+
+  final List<Map<String, dynamic>> _haulers = [];
+  List<Map<String, dynamic>> get haulers => _haulers;
+
+  void _initListener() {
+    try {
+      _client.auth.onAuthStateChange.listen((data) async {
+        final session = data.session;
+        if (session != null) {
+          _isLoggedIn = true;
+          _cachedUserId = session.user.id;
+          _cachedEmail = session.user.email ?? '';
+          await fetchUserProfile();
+          await fetchHaulers();
+        } else {
+          _isLoggedIn = false;
+          _cachedUserId = null;
+          notifyListeners();
+        }
+      });
+    } catch (e) {
+      debugPrint('Supabase Auth listener error: $e');
+    }
+  }
+
+  Future<void> fetchUserProfile() async {
+    if (_cachedUserId == null) return;
+    try {
+      final data = await _client
+          .from('profiles')
+          .select()
+          .eq('id', _cachedUserId!)
+          .single();
+
+      _cachedName = data['full_name'] ?? 'Maria Clara';
+      _cachedEcoPoints = data['eco_points'] ?? 0;
+
+      await fetchScanHistory();
+    } catch (e) {
+      debugPrint('Error fetching Supabase profile (using local mock): $e');
+    }
+    notifyListeners();
+  }
+
+  String _getCategoryForLabel(String label) {
+    switch (label.toLowerCase()) {
+      case 'battery':
+        return 'Hazardous';
+      case 'biological':
+        return 'Organic';
+      case 'cardboard':
+      case 'glass':
+      case 'metal':
+      case 'paper':
+      case 'plastic':
+      case 'clothes':
+      case 'shoes':
+        return 'Recyclable';
+      case 'trash':
+      default:
+        return 'Landfill';
+    }
+  }
+
+  Future<void> fetchScanHistory() async {
+    if (_cachedUserId == null) return;
+    try {
+      final List<dynamic> data = await _client
+          .from('waste_logs')
+          .select()
+          .eq('user_id', _cachedUserId!)
+          .order('scanned_at', ascending: false);
+
+      _scanHistory = data.map((e) => {
+        'name': e['label'],
+        'category': e['category'] ?? _getCategoryForLabel(e['label'] ?? ''),
+        'confidence': (e['confidence'] as num?)?.toDouble() ?? 0.0,
+        'timestamp': DateTime.parse(e['scanned_at']),
+        'points': (e['points_awarded'] as num?)?.toInt() ?? 10,
+      }).toList();
+      
+      _cachedScansCount = _scanHistory.length;
+    } catch (e) {
+      debugPrint('Error fetching scan history: $e');
+    }
+  }
+
+  Future<void> fetchHaulers() async {
+    try {
+      final List<dynamic> data = await _client
+          .from('haulers')
+          .select()
+          .order('created_at', ascending: false);
+
+      _haulers.clear();
+      _haulers.addAll(data.map((e) => {
+        'id': e['id'],
+        'created_by': e['created_by'],
+        'name': e['name'],
+        'location': e['location_text'],
+        'latitude': e['latitude'],
+        'longitude': e['longitude'],
+        'tag': e['garbage_type'],
+        'purpose': e['purpose'],
+        'status': e['availability'],
+        'availability': e['availability'],
+        'availability_status': e['status'],
+      }));
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error fetching haulers from Supabase: $e');
+    }
+  }
+
+  Future<bool> signUp({
+    required String name,
+    required String email,
+    required String password,
+    required String province,
+    required String city,
+    required String barangay,
+  }) async {
+    try {
+      final response = await _client.auth.signUp(
+        email: email,
+        password: password,
+      );
+      if (response.user != null) {
+        _cachedUserId = response.user!.id;
+        _cachedName = name;
+        _cachedEmail = email;
+        _cachedProvince = province;
+        _cachedCity = city;
+        _cachedBarangay = barangay;
+        _cachedEcoPoints = 0;
+        _cachedScansCount = 0;
+        _cachedPickupsCount = 0;
+        _scanHistory = [];
+        _isLoggedIn = true;
+
+        try {
+          await _client.from('profiles').upsert({
+            'id': response.user!.id,
+            'full_name': name,
+            'eco_points': 0,
+          });
+        } catch (dbErr) {
+          debugPrint('Supabase profile insert failed: $dbErr');
+        }
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Auth signup failed: $e');
+      rethrow;
+    }
+    return false;
+  }
+
+  Future<bool> logIn({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final response = await _client.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+      if (response.user != null) {
+        _isLoggedIn = true;
+        _cachedUserId = response.user!.id;
+        _cachedEmail = response.user!.email ?? email;
+
+        try {
+          String fallbackName = 'Maria Clara';
+          if (email.contains('@')) {
+            final prefix = email.split('@').first;
+            fallbackName = prefix[0].toUpperCase() + prefix.substring(1);
+          }
+          await _client.from('profiles').upsert({
+            'id': response.user!.id,
+            'full_name': fallbackName,
+            'eco_points': 0,
+          });
+        } catch (dbErr) {
+          debugPrint('Silent profile upsert on login failed: $dbErr');
+        }
+
+        await fetchUserProfile();
+        await fetchHaulers();
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Auth login failed: $e');
+      rethrow;
+    }
+    return false;
+  }
+
+  Future<void> enableMockSession({
+    String email = 'chami0@gmail.com',
+    String name = 'Chami O.',
+  }) async {
+    _isLoggedIn = true;
+    _cachedUserId = null; // null indicates offline bypass session
+    _cachedEmail = email;
+    _cachedName = name;
+    _cachedProvince = 'Davao del Sur';
+    _cachedCity = 'Davao City';
+    _cachedBarangay = 'Buhangin';
+    _cachedEcoPoints = 120;
+    _cachedScansCount = 5;
+    _cachedPickupsCount = 2;
+
+    _scanHistory = [
+      {
+        'name': 'Plastic Bottle',
+        'category': 'Recyclable',
+        'confidence': 0.94,
+        'timestamp': DateTime.now().subtract(const Duration(hours: 2)),
+        'points': 10,
+      },
+      {
+        'name': 'Cardboard Box',
+        'category': 'Recyclable',
+        'confidence': 0.88,
+        'timestamp': DateTime.now().subtract(const Duration(days: 1)),
+        'points': 10,
+      },
+    ];
+    notifyListeners();
+  }
+
+  Future<void> updateProfile({
+    required String name,
+    required String province,
+    required String city,
+    required String barangay,
+  }) async {
+    _cachedName = name;
+    _cachedProvince = province;
+    _cachedCity = city;
+    _cachedBarangay = barangay;
+
+    if (_cachedUserId != null) {
+      try {
+        await _client.from('profiles').update({
+          'full_name': name,
+        }).eq('id', _cachedUserId!);
+      } catch (e) {
+        debugPrint('Supabase profile update failed: $e');
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> logScan({
+    required String name,
+    required String category,
+    required double confidence,
+    int points = 10,
+  }) async {
+    _cachedEcoPoints += points;
+    _cachedScansCount += 1;
+    _scanHistory.insert(0, {
+      'name': name,
+      'category': category,
+      'confidence': confidence,
+      'timestamp': DateTime.now(),
+      'points': points,
+    });
+
+    if (_cachedUserId != null) {
+      try {
+        await _client.from('waste_logs').insert({
+          'user_id': _cachedUserId,
+          'label': name,
+          'category': category,
+          'confidence': confidence,
+          'points_awarded': points,
+        });
+
+        // Ecopoints are auto-incremented on profiles table via Postgres trigger.
+        // Fetch fresh profile details from Supabase to sync client Ecopoints.
+        await fetchUserProfile();
+      } catch (e) {
+        debugPrint('Supabase scan log sync failed: $e');
+        rethrow;
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> addHauler(Map<String, dynamic> hauler) async {
+    _haulers.insert(0, hauler);
+    notifyListeners();
+
+    if (_cachedUserId != null) {
+      try {
+        double lat = 7.0706 + (hauler['name'].hashCode % 100 - 50) / 2000.0;
+        double lng = 125.6178 + (hauler['name'].hashCode % 100 - 50) / 2000.0;
+        final loc = hauler['location'].toString().toLowerCase();
+        if (loc.contains('buhangin')) {
+          lat = 7.0790; lng = 125.6200;
+        } else if (loc.contains('toril')) {
+          lat = 7.0167; lng = 125.5000;
+        } else if (loc.contains('lanang')) {
+          lat = 7.0980; lng = 125.6320;
+        } else if (loc.contains('matina')) {
+          lat = 7.0500; lng = 125.5900;
+        } else if (loc.contains('quezon')) {
+          lat = 7.0650; lng = 125.6100;
+        }
+
+        await _client.from('haulers').insert({
+          'created_by': _cachedUserId!,
+          'name': hauler['name'],
+          'location_text': hauler['location'],
+          'latitude': lat,
+          'longitude': lng,
+          'garbage_type': hauler['tag'],
+          'purpose': hauler['purpose'],
+          'availability': hauler['status'],
+          'status': 'Open',
+        });
+
+        await fetchHaulers();
+      } catch (e) {
+        debugPrint('Supabase hauler insertion failed: $e');
+      }
+    }
+  }
+
+  Future<void> updateHauler(String id, Map<String, dynamic> updatedData) async {
+    // Update local cache
+    final index = _haulers.indexWhere((h) => h['id'] == id);
+    if (index != -1) {
+      _haulers[index] = {
+        ..._haulers[index],
+        ...updatedData,
+      };
+      notifyListeners();
+    }
+
+    if (_cachedUserId != null) {
+      try {
+        await _client.from('haulers').update({
+          'name': updatedData['name'],
+          'location_text': updatedData['location'],
+          'garbage_type': updatedData['tag'],
+          'purpose': updatedData['purpose'],
+          'availability': updatedData['status'],
+          'status': updatedData['availability_status'] ?? 'Open',
+        }).eq('id', id);
+
+        await fetchHaulers();
+      } catch (e) {
+        debugPrint('Supabase hauler update failed: $e');
+      }
+    }
+  }
+
+  Future<void> deleteHauler(String id) async {
+    // Delete from local cache
+    _haulers.removeWhere((h) => h['id'] == id);
+    notifyListeners();
+
+    if (_cachedUserId != null) {
+      try {
+        await _client.from('haulers').delete().eq('id', id);
+        await fetchHaulers();
+      } catch (e) {
+        debugPrint('Supabase hauler deletion failed: $e');
+      }
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchChatMessages(String receiverId) async {
+    if (_cachedUserId == null) return [];
+    try {
+      final List<dynamic> data = await _client
+          .from('chat_messages')
+          .select()
+          .or('and(sender_id.eq.$_cachedUserId,receiver_id.eq.$receiverId),and(sender_id.eq.$receiverId,receiver_id.eq.$_cachedUserId)')
+          .order('created_at', ascending: true);
+
+      return data.map((e) => {
+        'text': e['message_text'],
+        'isMe': e['sender_id'] == _cachedUserId,
+        'time': _formatTimestamp(DateTime.parse(e['created_at'])),
+      }).toList();
+    } catch (e) {
+      debugPrint('Error fetching chat messages: $e');
+      return [];
+    }
+  }
+
+  Future<void> sendChatMessage(String receiverId, String text, {String? haulerId}) async {
+    if (_cachedUserId == null) return;
+    try {
+      await _client.from('chat_messages').insert({
+        'sender_id': _cachedUserId!,
+        'receiver_id': receiverId,
+        'message_text': text,
+        'hauler_id': haulerId,
+      });
+    } catch (e) {
+      debugPrint('Error sending chat message: $e');
+    }
+  }
+
+  String _formatTimestamp(DateTime time) {
+    final localTime = time.toLocal();
+    final hour = localTime.hour;
+    final minute = localTime.minute.toString().padLeft(2, '0');
+    final period = hour >= 12 ? 'PM' : 'AM';
+    final formattedHour = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
+    return '$formattedHour:$minute $period';
+  }
+
+  Future<void> schedulePickup({
+    required String barangay,
+    required String date,
+    required String time,
+    required String paymentMethod,
+  }) async {
+    _cachedPickupsCount += 1;
+    _cachedEcoPoints += 50;
+
+    if (_cachedUserId != null) {
+      try {
+        await _client.from('pickups').insert({
+          'user_id': _cachedUserId,
+          'barangay': barangay,
+          'date': date,
+          'time': time,
+          'payment_method': paymentMethod,
+          'status': 'Scheduled',
+        });
+
+        await _client.from('profiles').update({
+          'eco_points': _cachedEcoPoints,
+        }).eq('id', _cachedUserId!);
+      } catch (e) {
+        debugPrint('Supabase pickup sync failed (kept local): $e');
+      }
+    }
+    notifyListeners();
+  }
+
+  void _loadMockScanHistory() {
+    _cachedEcoPoints = 0;
+    _cachedScansCount = 0;
+    _cachedPickupsCount = 0;
+    _scanHistory = [];
+  }
+
+  Future<void> logOut() async {
+    try {
+      await _client.auth.signOut();
+    } catch (e) {
+      debugPrint('Signout error: $e');
+    }
+    _cachedUserId = null;
+    _isLoggedIn = false;
+    _cachedName = 'Maria Clara';
+    _cachedEmail = 'maria.clara@example.com';
+    _cachedProvince = 'Metro Manila';
+    _cachedCity = 'Makati City';
+    _cachedBarangay = 'Brgy. San Lorenzo';
+    _loadMockScanHistory();
+    notifyListeners();
+  }
+}

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'ecokita_logo.dart';
 
 class EcoKitaHeader extends StatelessWidget {
   const EcoKitaHeader({super.key});
@@ -28,7 +29,7 @@ class EcoKitaHeader extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.eco_outlined, color: Colors.white, size: 28),
+                  const EcoKitaLogo(size: 28),
                   const SizedBox(width: 8),
                   const Text(
                     'EcoKita',

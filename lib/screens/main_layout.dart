@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../widgets/ecokita_header.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'home_screen.dart';
 import 'green_map_screen.dart';
-import 'schedule_pickup_screen.dart';
+import 'ecosort_screen.dart';
 import 'hauler_directory_screen.dart';
-import 'rewards_screen.dart';
+import 'profile_screen.dart';
 
 class MainLayout extends StatefulWidget {
   const MainLayout({super.key});
@@ -16,109 +16,152 @@ class MainLayout extends StatefulWidget {
 class _MainLayoutState extends State<MainLayout> {
   int _currentIndex = 0;
 
-  final List<Widget> _screens = [
-    const HomeScreen(),
-    const HaulerDirectoryScreen(),
+  late final List<Widget> _screens = [
+    HomeScreen(onSwitchTab: (index) => setState(() => _currentIndex = index)),
     const GreenMapScreen(),
-    const SchedulePickupScreen(),
-    const RewardsScreen(),
+    const EcoSortScreen(),
+    const HaulerDirectoryScreen(),
+    const ProfileScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF333333), // Dark background behind header for safety, though header fills it
-      body: Container(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: Column(
-          children: [
-            const EcoKitaHeader(),
-            Expanded(
-              child: IndexedStack(
-                index: _currentIndex,
-                children: _screens,
-              ),
-            ),
-          ],
-        ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: _screens[_currentIndex],
       ),
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(24),
-            topRight: Radius.circular(24),
-          ),
+        padding: const EdgeInsets.only(bottom: 24, top: 12),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
           boxShadow: [
             BoxShadow(
-              color: Colors.black12,
-              blurRadius: 10,
-              offset: Offset(0, -4),
+              color: Theme.of(context).brightness == Brightness.light
+                  ? const Color(0x1A728A4E)
+                  : const Color(0x40000000), // Dark shadow
+              blurRadius: 20,
+              offset: const Offset(0, -4),
             ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(24),
-            topRight: Radius.circular(24),
-          ),
-          child: NavigationBarTheme(
-            data: NavigationBarThemeData(
-              indicatorColor: const Color(0xFFE8F5E9), // Light green selection
-              labelTextStyle: MaterialStateProperty.resolveWith((states) {
-                if (states.contains(MaterialState.selected)) {
-                  return const TextStyle(color: Color(0xFF00A859), fontWeight: FontWeight.bold, fontSize: 12);
-                }
-                return const TextStyle(color: Colors.black54, fontWeight: FontWeight.normal, fontSize: 12);
-              }),
-              iconTheme: MaterialStateProperty.resolveWith((states) {
-                if (states.contains(MaterialState.selected)) {
-                  return const IconThemeData(color: Color(0xFF00A859));
-                }
-                return const IconThemeData(color: Colors.black54);
-              }),
-            ),
-            child: NavigationBar(
-              height: 70,
-              backgroundColor: Colors.white,
-              elevation: 0,
-              selectedIndex: _currentIndex,
-              onDestinationSelected: (index) {
-                setState(() {
-                  _currentIndex = index;
-                });
-              },
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home),
-                  label: 'Home',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: 'Haulers',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.location_on_outlined),
-                  selectedIcon: Icon(Icons.location_on),
-                  label: 'Map',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.local_shipping_outlined),
-                  selectedIcon: Icon(Icons.local_shipping),
-                  label: 'Pickup',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.account_circle_outlined),
-                  selectedIcon: Icon(Icons.account_circle),
-                  label: 'Profile',
-                ),
-              ],
-            ),
-          ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _buildNavItem(0, 'Home', PhosphorIcons.house()),
+            _buildNavItem(1, 'Map', PhosphorIcons.mapTrifold()),
+            _buildCenterFab(),
+            _buildNavItem(3, 'Haulers', PhosphorIcons.users()),
+            _buildNavItem(4, 'Profile', PhosphorIcons.user()),
+          ],
         ),
       ),
     );
   }
+
+  Widget _buildNavItem(int index, String label, IconData icon) {
+    final isSelected = _currentIndex == index;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final onSurfaceColor = Theme.of(context).colorScheme.onSurface;
+    return GestureDetector(
+      onTap: () => setState(() => _currentIndex = index),
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: 60,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: isSelected ? primaryColor : onSurfaceColor.withOpacity(0.4),
+              size: 24,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? primaryColor : onSurfaceColor.withOpacity(0.4),
+                fontSize: 10,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                fontFamily: 'DM Sans',
+              ),
+            ),
+            if (isSelected) ...[
+              const SizedBox(height: 4),
+              Container(
+                width: 4,
+                height: 4,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEDD34E), // Accent Yellow dot
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ] else ...[
+              const SizedBox(height: 8), // Placeholder for dot to prevent jumping
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCenterFab() {
+    final isSelected = _currentIndex == 2;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final onSurfaceColor = Theme.of(context).colorScheme.onSurface;
+    return GestureDetector(
+      onTap: () => setState(() => _currentIndex = 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: primaryColor,
+              shape: BoxShape.circle,
+              boxShadow: [
+                if (isSelected)
+                  BoxShadow(
+                    color: primaryColor.withOpacity(0.3),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+              ],
+            ),
+            child: const Icon(
+              Icons.photo_camera,
+              color: Colors.white,
+              size: 28,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'EcoSort',
+            style: TextStyle(
+              color: isSelected ? primaryColor : onSurfaceColor.withOpacity(0.4),
+              fontSize: 10,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              fontFamily: 'DM Sans',
+            ),
+          ),
+          if (isSelected) ...[
+            const SizedBox(height: 4),
+            Container(
+              width: 4,
+              height: 4,
+              decoration: const BoxDecoration(
+                color: Color(0xFFEDD34E),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+          ],
+        ],
+      ),
+    );
+  }
 }
+
