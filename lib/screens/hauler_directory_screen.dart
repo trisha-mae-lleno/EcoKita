@@ -1158,18 +1158,15 @@ class _ChatScreenState extends State<ChatScreen> {
   final List<Map<String, dynamic>> _messages = [];
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
-  bool _isRealTime = false;
   Timer? _timer;
+
+  String get _chatPartnerId => widget.haulerUserId ?? widget.haulerId ?? widget.haulerName;
 
   @override
   void initState() {
     super.initState();
-    _isRealTime = DatabaseService.instance.isLoggedIn && widget.haulerUserId != null;
-
-    if (_isRealTime) {
-      _loadRealTimeMessages();
-      _timer = Timer.periodic(const Duration(seconds: 3), (_) => _loadRealTimeMessagesSilent());
-    }
+    _loadRealTimeMessages();
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _loadRealTimeMessagesSilent());
   }
 
   @override
@@ -1183,7 +1180,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _loadRealTimeMessages() async {
     if (!mounted) return;
     try {
-      final msgs = await DatabaseService.instance.fetchChatMessages(widget.haulerUserId!);
+      final msgs = await DatabaseService.instance.fetchChatMessages(_chatPartnerId);
       if (!mounted) return;
       setState(() {
         _messages.clear();
@@ -1198,7 +1195,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _loadRealTimeMessagesSilent() async {
     if (!mounted) return;
     try {
-      final msgs = await DatabaseService.instance.fetchChatMessages(widget.haulerUserId!);
+      final msgs = await DatabaseService.instance.fetchChatMessages(_chatPartnerId);
       if (!mounted) return;
       if (msgs.length != _messages.length) {
         setState(() {
@@ -1232,55 +1229,17 @@ class _ChatScreenState extends State<ChatScreen> {
     final now = DateTime.now();
     final timeStr = '${now.hour > 12 ? now.hour - 12 : (now.hour == 0 ? 12 : now.hour)}:${now.minute.toString().padLeft(2, '0')} ${now.hour >= 12 ? 'PM' : 'AM'}';
 
-    if (_isRealTime) {
-      setState(() {
-        _messages.add({
-          'text': text,
-          'isMe': true,
-          'time': timeStr,
-        });
+    setState(() {
+      _messages.add({
+        'text': text,
+        'isMe': true,
+        'time': timeStr,
       });
-      _scrollToBottom();
+    });
+    _scrollToBottom();
 
-      await DatabaseService.instance.sendChatMessage(widget.haulerUserId!, text, haulerId: widget.haulerId);
-      _loadRealTimeMessagesSilent();
-    } else {
-      setState(() {
-        _messages.add({
-          'text': text,
-          'isMe': true,
-          'time': timeStr,
-        });
-      });
-      _scrollToBottom();
-
-      // Trigger simulated reply after 1.5 seconds
-      Future.delayed(const Duration(milliseconds: 1500), () {
-        if (!mounted) return;
-
-        String replyText = 'Sounds good! I can drop by your location. Please share your complete address so we can coordinate.';
-        final lowerText = text.toLowerCase();
-        if (lowerText.contains('kilo') || lowerText.contains('kg') || lowerText.contains('weight')) {
-          replyText = 'Got it! That volume fits perfectly in my cargo. I will bring a weighing scale along.';
-        } else if (lowerText.contains('point') || lowerText.contains('earn') || lowerText.contains('how much')) {
-          replyText = 'We provide 10 EcoPoints per kilo of clean plastics. You will receive them instantly on pickup!';
-        } else if (lowerText.contains('time') || lowerText.contains('schedule') || lowerText.contains('when')) {
-          replyText = 'Saturday morning between 9:00 AM and 11:00 AM works best for me. Does that suit you?';
-        }
-
-        final replyNow = DateTime.now();
-        final replyTimeStr = '${replyNow.hour > 12 ? replyNow.hour - 12 : (replyNow.hour == 0 ? 12 : replyNow.hour)}:${replyNow.minute.toString().padLeft(2, '0')} ${replyNow.hour >= 12 ? 'PM' : 'AM'}';
-
-        setState(() {
-          _messages.add({
-            'text': replyText,
-            'isMe': false,
-            'time': replyTimeStr,
-          });
-        });
-        _scrollToBottom();
-      });
-    }
+    await DatabaseService.instance.sendChatMessage(_chatPartnerId, text, haulerId: widget.haulerId);
+    _loadRealTimeMessagesSilent();
   }
 
   @override

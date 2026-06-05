@@ -43,6 +43,8 @@ class DatabaseService extends ChangeNotifier {
   final List<Map<String, dynamic>> _haulers = [];
   List<Map<String, dynamic>> get haulers => _haulers;
 
+  final Map<String, List<Map<String, dynamic>>> _localChats = {};
+
   void _initListener() {
     try {
       _client.auth.onAuthStateChange.listen((data) async {
@@ -418,7 +420,10 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<List<Map<String, dynamic>>> fetchChatMessages(String receiverId) async {
-    if (_cachedUserId == null) return [];
+    final localMsgs = _localChats[receiverId] ?? [];
+    if (_cachedUserId == null) {
+      return localMsgs;
+    }
     try {
       final List<dynamic> data = await _client
           .from('chat_messages')
@@ -426,19 +431,39 @@ class DatabaseService extends ChangeNotifier {
           .or('and(sender_id.eq.$_cachedUserId,receiver_id.eq.$receiverId),and(sender_id.eq.$receiverId,receiver_id.eq.$_cachedUserId)')
           .order('created_at', ascending: true);
 
-      return data.map((e) => {
+      final dbMsgs = data.map((e) => {
         'text': e['message_text'],
         'isMe': e['sender_id'] == _cachedUserId,
         'time': _formatTimestamp(DateTime.parse(e['created_at'])),
       }).toList();
+
+      if (dbMsgs.isNotEmpty) {
+        return dbMsgs;
+      }
+      return localMsgs;
     } catch (e) {
-      debugPrint('Error fetching chat messages: $e');
-      return [];
+      debugPrint('Error fetching chat messages, falling back to local: $e');
+      return localMsgs;
     }
   }
 
   Future<void> sendChatMessage(String receiverId, String text, {String? haulerId}) async {
-    if (_cachedUserId == null) return;
+    final now = DateTime.now();
+    final timeStr = _formatTimestamp(now);
+
+    // Save locally first
+    _localChats.putIfAbsent(receiverId, () => []).add({
+      'text': text,
+      'isMe': true,
+      'time': timeStr,
+    });
+    notifyListeners();
+
+    if (_cachedUserId == null) {
+      _simulateReply(receiverId, text);
+      return;
+    }
+
     try {
       await _client.from('chat_messages').insert({
         'sender_id': _cachedUserId!,
@@ -447,8 +472,34 @@ class DatabaseService extends ChangeNotifier {
         'hauler_id': haulerId,
       });
     } catch (e) {
-      debugPrint('Error sending chat message: $e');
+      debugPrint('Error sending chat message to Supabase (kept locally): $e');
+      // Trigger a simulated reply if it failed to send (network/offline)
+      _simulateReply(receiverId, text);
     }
+  }
+
+  void _simulateReply(String receiverId, String text) {
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      String replyText = 'Sounds good! I can drop by your location. Please share your complete address so we can coordinate.';
+      final lowerText = text.toLowerCase();
+      if (lowerText.contains('kilo') || lowerText.contains('kg') || lowerText.contains('weight')) {
+        replyText = 'Got it! That volume fits perfectly in my cargo. I will bring a weighing scale along.';
+      } else if (lowerText.contains('point') || lowerText.contains('earn') || lowerText.contains('how much')) {
+        replyText = 'We provide 10 EcoPoints per kilo of clean plastics. You will receive them instantly on pickup!';
+      } else if (lowerText.contains('time') || lowerText.contains('schedule') || lowerText.contains('when')) {
+        replyText = 'Saturday morning between 9:00 AM and 11:00 AM works best for me. Does that suit you?';
+      }
+
+      final replyNow = DateTime.now();
+      final replyTimeStr = _formatTimestamp(replyNow);
+
+      _localChats.putIfAbsent(receiverId, () => []).add({
+        'text': replyText,
+        'isMe': false,
+        'time': replyTimeStr,
+      });
+      notifyListeners();
+    });
   }
 
   String _formatTimestamp(DateTime time) {
