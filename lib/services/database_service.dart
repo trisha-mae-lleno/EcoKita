@@ -502,6 +502,120 @@ class DatabaseService extends ChangeNotifier {
     });
   }
 
+  Future<List<Map<String, dynamic>>> fetchChatThreads() async {
+    // If offline / mock session
+    if (_cachedUserId == null) {
+      final List<Map<String, dynamic>> threads = [];
+      
+      // Prepopulate with mock threads for testing if no local threads exist
+      if (!_localChats.containsKey('mock_hauler_1') && !_localChats.containsKey('Chami O.')) {
+        _localChats['mock_hauler_1'] = [
+          {
+            'text': 'Hi, is this plastic collection still active?',
+            'isMe': false,
+            'time': '10:30 AM',
+          },
+          {
+            'text': 'Yes, we collect every Friday morning!',
+            'isMe': true,
+            'time': '10:32 AM',
+          }
+        ];
+        _localChats['Juan Dela Cruz'] = [
+          {
+            'text': 'Hello! Can I request a pickup for 15kg of cardboards?',
+            'isMe': false,
+            'time': 'Yesterday',
+          }
+        ];
+      }
+
+      _localChats.forEach((key, messages) {
+        if (messages.isNotEmpty) {
+          final lastMsg = messages.last;
+          threads.add({
+            'partnerId': key,
+            'partnerName': key.startsWith('mock_') ? 'EcoCollector Barangay' : key,
+            'lastMessage': lastMsg['text'],
+            'time': lastMsg['time'],
+            'isMe': lastMsg['isMe'],
+          });
+        }
+      });
+
+      return threads;
+    }
+
+    try {
+      final List<dynamic> data = await _client
+          .from('chat_messages')
+          .select()
+          .or('sender_id.eq.$_cachedUserId,receiver_id.eq.$_cachedUserId')
+          .order('created_at', ascending: false);
+
+      final Map<String, Map<String, dynamic>> threadMap = {};
+
+      for (final msg in data) {
+        final sender = msg['sender_id'] as String;
+        final receiver = msg['receiver_id'] as String;
+        final isMeSender = sender == _cachedUserId;
+        final partnerId = isMeSender ? receiver : sender;
+
+        if (!threadMap.containsKey(partnerId)) {
+          threadMap[partnerId] = {
+            'partnerId': partnerId,
+            'partnerName': 'User ${partnerId.substring(0, 5)}', // Default fallback
+            'lastMessage': msg['message_text'],
+            'time': _formatTimestamp(DateTime.parse(msg['created_at'])),
+            'isMe': isMeSender,
+            'timestamp': DateTime.parse(msg['created_at']),
+          };
+        }
+      }
+
+      final threads = threadMap.values.toList();
+      for (final thread in threads) {
+        try {
+          final profileData = await _client
+              .from('profiles')
+              .select('full_name')
+              .eq('id', thread['partnerId'])
+              .single();
+          thread['partnerName'] = profileData['full_name'] ?? thread['partnerName'];
+        } catch (_) {
+          try {
+            final haulerData = await _client
+                .from('haulers')
+                .select('name')
+                .eq('created_by', thread['partnerId'])
+                .limit(1);
+            if (haulerData.isNotEmpty) {
+              thread['partnerName'] = haulerData.first['name'];
+            }
+          } catch (_) {}
+        }
+      }
+
+      return threads;
+    } catch (e) {
+      debugPrint('Error fetching chat threads: $e');
+      final List<Map<String, dynamic>> threads = [];
+      _localChats.forEach((key, messages) {
+        if (messages.isNotEmpty) {
+          final lastMsg = messages.last;
+          threads.add({
+            'partnerId': key,
+            'partnerName': key.startsWith('mock_') ? 'EcoCollector Barangay' : key,
+            'lastMessage': lastMsg['text'],
+            'time': lastMsg['time'],
+            'isMe': lastMsg['isMe'],
+          });
+        }
+      });
+      return threads;
+    }
+  }
+
   String _formatTimestamp(DateTime time) {
     final localTime = time.toLocal();
     final hour = localTime.hour;

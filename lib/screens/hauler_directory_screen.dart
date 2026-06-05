@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
+import 'inbox_screen.dart';
 
 class HaulerDirectoryScreen extends StatefulWidget {
   const HaulerDirectoryScreen({super.key});
@@ -776,21 +777,50 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  GestureDetector(
-                    onTap: _showPostAsHaulerSheet,
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: primaryColor,
-                        borderRadius: BorderRadius.circular(10),
+                  Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const InboxScreen(),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF1E2620) : const Color(0xFFF4F7F1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Icon(
+                            PhosphorIconsRegular.chatsTeardrop,
+                            color: primaryColor,
+                            size: 18,
+                          ),
+                        ),
                       ),
-                      child: Icon(
-                        PhosphorIconsRegular.plus,
-                        color: isDark ? Colors.black : Colors.white,
-                        size: 18,
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        onTap: _showPostAsHaulerSheet,
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: primaryColor,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            PhosphorIconsRegular.plus,
+                            color: isDark ? Colors.black : Colors.white,
+                            size: 18,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
