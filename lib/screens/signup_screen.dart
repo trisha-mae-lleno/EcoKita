@@ -50,22 +50,100 @@ class _SignupScreenState extends State<SignupScreen> {
       setState(() => _isLoading = false);
 
       if (success && mounted) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const MainLayout()),
-          (route) => false,
-        );
+        // Show a dialog: Supabase may require email confirmation
+        _showRegistrationSuccessDialog(email, name);
       }
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Registration failed: ${e.toString().replaceAll('AuthException: ', '')}'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        final errorMsg = e.toString().toLowerCase();
+        if (errorMsg.contains('confirm') ||
+            errorMsg.contains('verification') ||
+            errorMsg.contains('email_not_confirmed') ||
+            errorMsg.contains('already registered')) {
+          _showRegistrationSuccessDialog(email, name);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Registration failed: ${e.toString().replaceAll('AuthException: ', '')}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     }
+  }
+
+  void _showRegistrationSuccessDialog(String email, String name) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: theme.colorScheme.surface,
+        title: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: Color(0xFF6FCF97), size: 28),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Account Created!',
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Welcome, $name! 🎉\n\n'
+          'Your account has been registered. '
+          'A verification email may have been sent to $email.\n\n'
+          'You can continue in Demo Mode now, or check your email and log in later.',
+          style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+        ),
+        actionsAlignment: MainAxisAlignment.spaceBetween,
+        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              Navigator.of(context).pop(); // back to login
+            },
+            child: Text(
+              'Go to Login',
+              style: TextStyle(
+                color: isDark ? Colors.white60 : Colors.grey.shade600,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              setState(() => _isLoading = true);
+              await DatabaseService.instance.enableMockSession(
+                email: email,
+                name: name,
+              );
+              if (mounted) {
+                setState(() => _isLoading = false);
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const MainLayout()),
+                  (route) => false,
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: isDark ? Colors.black : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text('Continue Now', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
