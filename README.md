@@ -6,7 +6,7 @@ The app serves as a digital home for eco-conscious individuals, allowing users t
 
 ---
 
-##About the Project
+## About the Project
 
 Many households struggle with proper waste segregation and disposal due to confusion over material recycling rules and a lack of accessible collection options. 
 
@@ -14,14 +14,14 @@ EcoKita bridges this gap by introducing **EcoSort**, an embedded edge-AI camera 
 
 ---
 
-#Features
+# Features
 
-##EcoSort Scanner
+## EcoSort Scanner
 - Real-time waste classification using the phone's camera
 - Instant material identification from 10 distinct garbage types
 - Automatic environmental action group mapping (e.g., Recyclable, Hazardous)
 
-##Local Map Tracker
+## Local Map Tracker
 - Pinpoint and discover nearby recycling drop-off hubs and centers
 - View real-time locations of neighborhood waste bin facilities
 - Navigate efficiently to proper disposal sites using geographical mapping
@@ -31,17 +31,17 @@ EcoKita bridges this gap by introducing **EcoSort**, an embedded edge-AI camera 
 - Monitor hauler availability and collection schedules
 - Request specialty disposal services for large or hazardous waste items
 
-##Analytics Dashboard
+## Analytics Dashboard
 - View historical disposal metrics and trends
 - Access structured daily, weekly, and monthly statistical data
 - Monitor recycling frequencies via visual charts
 
-##Gamified Rewards
+## Gamified Rewards
 - Built-in EcoPoints system to incentivize recycling
 - Earn +10 EcoPoints for every successfully logged waste scan
 - Track total accumulated rewards on a personalized counter
 
-##User Profiles
+## User Profiles
 - Personalized user accounts and session data
 - Showcase user recycling achievements and collected points
 - Manage scanned logs and booking histories
