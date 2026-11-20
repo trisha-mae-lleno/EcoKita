@@ -33,9 +33,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
         for (final item in history) {
           final cat = item['category'] as String;
-          if (cat == 'Recyclable')
+          if (cat == 'Recyclable') {
             recyclable++;
-          else if (cat == 'Organic')
+          } else if (cat == 'Organic')
             organic++;
           else if (cat == 'Hazardous')
             hazardous++;

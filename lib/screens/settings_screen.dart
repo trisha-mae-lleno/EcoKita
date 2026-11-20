@@ -32,7 +32,9 @@ class SettingsScreen extends StatelessWidget {
                 'Appearance',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: isDark ? const Color(0xFF6FCF97) : const Color(0xFF4A6F28),
+                  color: isDark
+                      ? const Color(0xFF6FCF97)
+                      : const Color(0xFF4A6F28),
                 ),
               ),
               const SizedBox(height: 16),
@@ -41,11 +43,15 @@ class SettingsScreen extends StatelessWidget {
                   color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isDark ? const Color(0xFF2E2E3E) : const Color(0xFFE8EDE0),
+                    color: isDark
+                        ? const Color(0xFF2E2E3E)
+                        : const Color(0xFFE8EDE0),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: isDark ? Colors.black.withOpacity(0.2) : const Color(0x0A000000),
+                      color: isDark
+                          ? Colors.black.withOpacity(0.2)
+                          : const Color(0x0A000000),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -56,7 +62,7 @@ class SettingsScreen extends StatelessWidget {
                   builder: (context, currentMode, _) {
                     final isDarkModeEnabled = currentMode == ThemeMode.dark;
                     return SwitchListTile(
-                      activeColor: const Color(0xFF6FCF97),
+                      activeThumbColor: const Color(0xFF6FCF97),
                       secondary: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
@@ -69,7 +75,9 @@ class SettingsScreen extends StatelessWidget {
                           isDarkModeEnabled
                               ? PhosphorIconsRegular.moon
                               : PhosphorIconsRegular.sun,
-                          color: isDark ? const Color(0xFF6FCF97) : const Color(0xFF4A6F28),
+                          color: isDark
+                              ? const Color(0xFF6FCF97)
+                              : const Color(0xFF4A6F28),
                         ),
                       ),
                       title: Text(
@@ -97,7 +105,9 @@ class SettingsScreen extends StatelessWidget {
                 'App Info',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: isDark ? const Color(0xFF6FCF97) : const Color(0xFF4A6F28),
+                  color: isDark
+                      ? const Color(0xFF6FCF97)
+                      : const Color(0xFF4A6F28),
                 ),
               ),
               const SizedBox(height: 16),
@@ -107,7 +117,9 @@ class SettingsScreen extends StatelessWidget {
                   color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isDark ? const Color(0xFF2E2E3E) : const Color(0xFFE8EDE0),
+                    color: isDark
+                        ? const Color(0xFF2E2E3E)
+                        : const Color(0xFFE8EDE0),
                   ),
                 ),
                 child: Column(

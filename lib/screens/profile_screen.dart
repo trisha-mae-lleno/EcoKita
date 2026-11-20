@@ -32,10 +32,14 @@ class ProfileScreen extends StatelessWidget {
                         width: 80,
                         height: 80,
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E2620) : const Color(0xFFE8EDE0),
+                          color: isDark
+                              ? const Color(0xFF1E2620)
+                              : const Color(0xFFE8EDE0),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: isDark ? const Color(0xFF2E2E3E) : Colors.white,
+                            color: isDark
+                                ? const Color(0xFF2E2E3E)
+                                : Colors.white,
                             width: 4,
                           ),
                           boxShadow: [
@@ -67,7 +71,9 @@ class ProfileScreen extends StatelessWidget {
                             Text(
                               '📍 ${db.completeAddress}',
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: isDark ? const Color(0xFF6FCF97) : const Color(0xFF4A6F28),
+                                color: isDark
+                                    ? const Color(0xFF6FCF97)
+                                    : const Color(0xFF4A6F28),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -85,7 +91,10 @@ class ProfileScreen extends StatelessWidget {
                       gradient: LinearGradient(
                         colors: isDark
                             ? [const Color(0xFF2D6A4F), const Color(0xFF1B4332)]
-                            : [const Color(0xFF728A4E), const Color(0xFF5A6D3E)],
+                            : [
+                                const Color(0xFF728A4E),
+                                const Color(0xFF5A6D3E),
+                              ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
@@ -184,7 +193,9 @@ class ProfileScreen extends StatelessWidget {
                     onTap: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => const SettingsScreen(),
+                        ),
                       );
                     },
                   ),
@@ -215,7 +226,9 @@ class ProfileScreen extends StatelessWidget {
                         if (context.mounted) {
                           Navigator.pushAndRemoveUntil(
                             context,
-                            MaterialPageRoute(builder: (_) => const LoginScreen()),
+                            MaterialPageRoute(
+                              builder: (_) => const LoginScreen(),
+                            ),
                             (route) => false,
                           );
                         }
@@ -268,9 +281,12 @@ class ProfileScreen extends StatelessWidget {
         return StatefulBuilder(
           builder: (context, setModalState) {
             List<String> provinces = philippineLocations.keys.toList();
-            
-            if (selectedProvince != null && !philippineLocations.containsKey(selectedProvince)) {
-              selectedProvince = provinces.contains('Davao del Sur') ? 'Davao del Sur' : provinces.first;
+
+            if (selectedProvince != null &&
+                !philippineLocations.containsKey(selectedProvince)) {
+              selectedProvince = provinces.contains('Davao del Sur')
+                  ? 'Davao del Sur'
+                  : provinces.first;
               selectedCity = null;
               selectedBarangay = null;
             }
@@ -284,11 +300,13 @@ class ProfileScreen extends StatelessWidget {
               selectedBarangay = null;
             }
 
-            List<String> barangays = (selectedProvince != null && selectedCity != null)
+            List<String> barangays =
+                (selectedProvince != null && selectedCity != null)
                 ? philippineLocations[selectedProvince]![selectedCity]!
                 : [];
 
-            if (selectedBarangay != null && !barangays.contains(selectedBarangay)) {
+            if (selectedBarangay != null &&
+                !barangays.contains(selectedBarangay)) {
               selectedBarangay = barangays.isNotEmpty ? barangays.first : null;
             }
 
@@ -298,7 +316,9 @@ class ProfileScreen extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: theme.colorScheme.surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
                 border: Border.all(color: borderColor),
               ),
               child: SingleChildScrollView(
@@ -330,7 +350,10 @@ class ProfileScreen extends StatelessWidget {
                     const SizedBox(height: 24),
                     const Text(
                       'Full Name',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     TextField(
@@ -355,7 +378,10 @@ class ProfileScreen extends StatelessWidget {
                     const SizedBox(height: 16),
                     const Text(
                       'Province',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
@@ -371,9 +397,11 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       dropdownColor: theme.colorScheme.surface,
                       style: theme.textTheme.bodyLarge,
-                      value: selectedProvince,
+                      initialValue: selectedProvince,
                       items: provinces
-                          .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                          .map(
+                            (p) => DropdownMenuItem(value: p, child: Text(p)),
+                          )
                           .toList(),
                       onChanged: (val) {
                         setModalState(() {
@@ -386,7 +414,10 @@ class ProfileScreen extends StatelessWidget {
                     const SizedBox(height: 16),
                     const Text(
                       'City / Municipality',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
@@ -403,9 +434,11 @@ class ProfileScreen extends StatelessWidget {
                       disabledHint: const Text('Select a Province first'),
                       dropdownColor: theme.colorScheme.surface,
                       style: theme.textTheme.bodyLarge,
-                      value: selectedCity,
+                      initialValue: selectedCity,
                       items: cities
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                          .map(
+                            (c) => DropdownMenuItem(value: c, child: Text(c)),
+                          )
                           .toList(),
                       onChanged: selectedProvince == null
                           ? null
@@ -419,7 +452,10 @@ class ProfileScreen extends StatelessWidget {
                     const SizedBox(height: 16),
                     const Text(
                       'Barangay',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
@@ -436,9 +472,11 @@ class ProfileScreen extends StatelessWidget {
                       disabledHint: const Text('Select a City first'),
                       dropdownColor: theme.colorScheme.surface,
                       style: theme.textTheme.bodyLarge,
-                      value: selectedBarangay,
+                      initialValue: selectedBarangay,
                       items: barangays
-                          .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                          .map(
+                            (b) => DropdownMenuItem(value: b, child: Text(b)),
+                          )
                           .toList(),
                       onChanged: selectedCity == null
                           ? null
@@ -479,7 +517,10 @@ class ProfileScreen extends StatelessWidget {
                             SnackBar(
                               content: Row(
                                 children: [
-                                  const Icon(Icons.check_circle_rounded, color: Colors.white),
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: Colors.white,
+                                  ),
                                   const SizedBox(width: 8),
                                   const Text(
                                     'Profile updated successfully!',
@@ -493,7 +534,9 @@ class ProfileScreen extends StatelessWidget {
                               ),
                               backgroundColor: theme.colorScheme.primary,
                               behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                             ),
                           );
                         },
@@ -553,7 +596,9 @@ class _ImpactStatCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: isDark ? Colors.black.withOpacity(0.2) : const Color(0x0A000000),
+            color: isDark
+                ? Colors.black.withOpacity(0.2)
+                : const Color(0x0A000000),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
