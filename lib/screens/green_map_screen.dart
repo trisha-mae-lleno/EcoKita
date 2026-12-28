@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/database_service.dart';
 
 class GreenMapScreen extends StatefulWidget {
@@ -13,7 +14,16 @@ class GreenMapScreen extends StatefulWidget {
 
 class _GreenMapScreenState extends State<GreenMapScreen> {
   String _selectedCategory = 'All';
+  String _selectedStatus = 'All';
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
   final MapController _mapController = MapController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   final List<String> _categories = [
     'All',
@@ -103,10 +113,113 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
 
     final allLocations = [..._locations, ...mappedHaulers];
 
-    if (_selectedCategory == 'All') return allLocations;
-    return allLocations
-        .where((loc) => loc['category'] == _selectedCategory)
-        .toList();
+    final q = _searchQuery.trim().toLowerCase();
+    return allLocations.where((loc) {
+      if (_selectedCategory != 'All' && loc['category'] != _selectedCategory) {
+        return false;
+      }
+      if (_selectedStatus != 'All' && loc['status'] != _selectedStatus) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final hay = [
+          loc['title'],
+          loc['address'],
+          loc['type'],
+          loc['category'],
+          loc['details'],
+          loc['requirements'],
+        ].join(' ').toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  Future<void> _openDirections(LatLng target, String label) async {
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=${target.latitude},${target.longitude}',
+    );
+    try {
+      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open maps for $label.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No maps app available for $label.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  void _showFilterSheet() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryColor = theme.colorScheme.primary;
+    final statuses = ['All', 'Open', 'Full', 'Closed'];
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Filter by Status',
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: statuses.map((status) {
+                      final isSelected = _selectedStatus == status;
+                      return ChoiceChip(
+                        label: Text(status),
+                        selected: isSelected,
+                        selectedColor: primaryColor,
+                        labelStyle: TextStyle(
+                          color: isSelected
+                              ? (isDark ? Colors.black : Colors.white)
+                              : theme.colorScheme.onSurface,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        onSelected: (_) {
+                          setModalState(() {});
+                          setState(() => _selectedStatus = status);
+                          Navigator.pop(sheetContext);
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Color _getStatusColor(String status) {
@@ -297,7 +410,12 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () {
+                    final target = location['location'] as LatLng;
+                    final title = location['title'] as String;
+                    Navigator.pop(context);
+                    _openDirections(target, title);
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: isDark ? Colors.black : Colors.white,
@@ -424,6 +542,8 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                       ],
                     ),
                     child: TextField(
+                      controller: _searchController,
+                      onChanged: (val) => setState(() => _searchQuery = val),
                       style: theme.textTheme.bodyLarge,
                       decoration: InputDecoration(
                         hintText: 'Search map...',
@@ -436,9 +556,25 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                           PhosphorIconsRegular.magnifyingGlass,
                           color: theme.colorScheme.onSurface,
                         ),
-                        suffixIcon: Icon(
-                          PhosphorIconsRegular.slidersHorizontal,
-                          color: primaryColor,
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_searchQuery.isNotEmpty)
+                              IconButton(
+                                icon: Icon(Icons.close_rounded, color: theme.colorScheme.onSurface, size: 18),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              ),
+                            IconButton(
+                              icon: Icon(
+                                PhosphorIconsRegular.slidersHorizontal,
+                                color: _selectedStatus == 'All' ? primaryColor : const Color(0xFFEDD34E),
+                              ),
+                              onPressed: _showFilterSheet,
+                            ),
+                          ],
                         ),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(
@@ -511,7 +647,42 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
             child: Container(
               height: 190,
               padding: const EdgeInsets.only(bottom: 12),
-              child: ListView.builder(
+              child: locations.isEmpty
+                  ? Center(
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(PhosphorIconsRegular.mapPin, color: primaryColor, size: 22),
+                            const SizedBox(width: 12),
+                            Text(
+                              'No matching locations found',
+                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(width: 12),
+                            TextButton(
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {
+                                  _searchQuery = '';
+                                  _selectedCategory = 'All';
+                                  _selectedStatus = 'All';
+                                });
+                              },
+                              child: const Text('Reset'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: locations.length,

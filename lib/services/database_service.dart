@@ -40,6 +40,12 @@ class DatabaseService extends ChangeNotifier {
   List<Map<String, dynamic>> _scanHistory = [];
   List<Map<String, dynamic>> get scanHistory => _scanHistory;
 
+  List<Map<String, dynamic>> _pickupHistory = [];
+  List<Map<String, dynamic>> get pickupHistory => _pickupHistory;
+
+  List<Map<String, dynamic>> _redeemedRewards = [];
+  List<Map<String, dynamic>> get redeemedRewards => _redeemedRewards;
+
   final List<Map<String, dynamic>> _haulers = [];
   List<Map<String, dynamic>> get haulers => _haulers;
 
@@ -79,10 +85,33 @@ class DatabaseService extends ChangeNotifier {
       _cachedEcoPoints = data['eco_points'] ?? 0;
 
       await fetchScanHistory();
+      await fetchPickupHistory();
     } catch (e) {
       debugPrint('Error fetching Supabase profile (using local mock): $e');
     }
     notifyListeners();
+  }
+
+  Future<void> fetchPickupHistory() async {
+    if (_cachedUserId == null) return;
+    try {
+      final List<dynamic> data = await _client
+          .from('pickups')
+          .select()
+          .eq('user_id', _cachedUserId!)
+          .order('date', ascending: false);
+
+      _pickupHistory = data.map((e) => {
+        'barangay': e['barangay'] ?? _cachedBarangay,
+        'date': e['date'] ?? 'Scheduled',
+        'time': e['time'] ?? 'Morning Schedule',
+        'paymentMethod': e['payment_method'] ?? 'Free (LGU)',
+        'status': e['status'] ?? 'Scheduled',
+      }).toList();
+      _cachedPickupsCount = _pickupHistory.length;
+    } catch (e) {
+      debugPrint('Error fetching pickup history: $e');
+    }
   }
 
   String _getCategoryForLabel(String label) {
@@ -258,20 +287,44 @@ class DatabaseService extends ChangeNotifier {
 
     _scanHistory = [
       {
-        'name': 'Plastic Bottle',
+        'name': 'plastic',
         'category': 'Recyclable',
         'confidence': 0.94,
         'timestamp': DateTime.now().subtract(const Duration(hours: 2)),
         'points': 10,
       },
       {
-        'name': 'Cardboard Box',
+        'name': 'cardboard',
         'category': 'Recyclable',
         'confidence': 0.88,
         'timestamp': DateTime.now().subtract(const Duration(days: 1)),
         'points': 10,
       },
+      {
+        'name': 'biological',
+        'category': 'Organic',
+        'confidence': 0.82,
+        'timestamp': DateTime.now().subtract(const Duration(days: 2)),
+        'points': 10,
+      },
     ];
+    _pickupHistory = [
+      {
+        'barangay': 'Buhangin Proper',
+        'date': '2026-12-18',
+        'time': '6:00 AM - 9:00 AM',
+        'paymentMethod': 'Free (LGU-sponsored)',
+        'status': 'Completed',
+      },
+      {
+        'barangay': 'Buhangin Proper',
+        'date': '2026-12-21',
+        'time': '6:00 AM - 9:00 AM',
+        'paymentMethod': 'Free (LGU-sponsored)',
+        'status': 'Completed',
+      },
+    ];
+    _redeemedRewards = [];
     notifyListeners();
   }
 
@@ -336,7 +389,12 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> addHauler(Map<String, dynamic> hauler) async {
-    _haulers.insert(0, hauler);
+    final localHauler = Map<String, dynamic>.from(hauler);
+    localHauler.putIfAbsent(
+      'id',
+      () => 'local_${DateTime.now().millisecondsSinceEpoch}',
+    );
+    _haulers.insert(0, localHauler);
     notifyListeners();
 
     if (_cachedUserId != null) {
@@ -633,6 +691,13 @@ class DatabaseService extends ChangeNotifier {
   }) async {
     _cachedPickupsCount += 1;
     _cachedEcoPoints += 50;
+    _pickupHistory.insert(0, {
+      'barangay': barangay,
+      'date': date,
+      'time': time,
+      'paymentMethod': paymentMethod,
+      'status': 'Scheduled',
+    });
 
     if (_cachedUserId != null) {
       try {
@@ -655,11 +720,45 @@ class DatabaseService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> redeemPoints({
+    required String title,
+    required String partner,
+    required int cost,
+    String category = 'Reward',
+  }) async {
+    if (_cachedEcoPoints < cost) return false;
+    _cachedEcoPoints -= cost;
+
+    final code = 'ECO-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    _redeemedRewards.insert(0, {
+      'title': title,
+      'partner': partner,
+      'cost': cost,
+      'category': category,
+      'code': code,
+      'redeemedAt': DateTime.now(),
+    });
+
+    if (_cachedUserId != null) {
+      try {
+        await _client.from('profiles').update({
+          'eco_points': _cachedEcoPoints,
+        }).eq('id', _cachedUserId!);
+      } catch (e) {
+        debugPrint('Supabase points deduction sync failed (kept local): $e');
+      }
+    }
+    notifyListeners();
+    return true;
+  }
+
   void _loadMockScanHistory() {
     _cachedEcoPoints = 0;
     _cachedScansCount = 0;
     _cachedPickupsCount = 0;
     _scanHistory = [];
+    _pickupHistory = [];
+    _redeemedRewards = [];
   }
 
   Future<void> logOut() async {

@@ -13,6 +13,15 @@ class HaulerDirectoryScreen extends StatefulWidget {
 
 class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
   String _selectedCategory = 'All';
+  String _selectedAvailability = 'All';
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   final List<String> _categories = [
     'All',
@@ -25,18 +34,96 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
   ];
 
   List<Map<String, dynamic>> _getFilteredHaulers(List<Map<String, dynamic>> all) {
-    if (_selectedCategory == 'All') return all;
+    final q = _searchQuery.trim().toLowerCase();
     return all.where((hauler) {
-      final tag = (hauler['tag'] as String).toLowerCase();
-      final cat = _selectedCategory.toLowerCase();
-      if (cat == 'plastic bottles' && tag.contains('plastic')) return true;
-      if (cat == 'e-waste' && tag.contains('e-waste')) return true;
-      if (cat == 'cardboard' && tag.contains('cardboard')) return true;
-      if (cat == 'metal' && tag.contains('metal')) return true;
-      if (cat == 'glass' && tag.contains('glass')) return true;
-      if (cat == 'clothing' && tag.contains('cloth')) return true;
-      return tag.contains(cat);
+      final tag = (hauler['tag'] ?? '').toString().toLowerCase();
+      final status = (hauler['status'] ?? '').toString().toLowerCase();
+      if (_selectedCategory != 'All') {
+        final cat = _selectedCategory.toLowerCase();
+        bool matchesCat = tag.contains(cat);
+        if (cat == 'plastic bottles' && tag.contains('plastic')) matchesCat = true;
+        if (cat == 'e-waste' && tag.contains('e-waste')) matchesCat = true;
+        if (cat == 'cardboard' && tag.contains('cardboard')) matchesCat = true;
+        if (cat == 'metal' && tag.contains('metal')) matchesCat = true;
+        if (cat == 'glass' && tag.contains('glass')) matchesCat = true;
+        if (cat == 'clothing' && tag.contains('cloth')) matchesCat = true;
+        if (!matchesCat) return false;
+      }
+      if (_selectedAvailability != 'All') {
+        final av = _selectedAvailability.toLowerCase();
+        if (av == 'both') {
+          if (!(status.contains('pickup') && status.contains('meetup'))) return false;
+        } else if (!status.contains(av)) {
+          return false;
+        }
+      }
+      if (q.isNotEmpty) {
+        final hay = [
+          hauler['name'],
+          hauler['location'],
+          hauler['tag'],
+          hauler['purpose'],
+          hauler['status'],
+        ].join(' ').toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
+      return true;
     }).toList();
+  }
+
+  void _showAvailabilityFilterSheet() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryColor = theme.colorScheme.primary;
+    final options = ['All', 'Pickup', 'Meetup', 'Both'];
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Filter by Availability',
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: options.map((opt) {
+                  final isSelected = _selectedAvailability == opt;
+                  return ChoiceChip(
+                    label: Text(opt),
+                    selected: isSelected,
+                    selectedColor: primaryColor,
+                    labelStyle: TextStyle(
+                      color: isSelected
+                          ? (isDark ? Colors.black : Colors.white)
+                          : theme.colorScheme.onSurface,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    onSelected: (_) {
+                      setState(() => _selectedAvailability = opt);
+                      Navigator.pop(sheetContext);
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _showPostAsHaulerSheet() {
@@ -845,6 +932,8 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                   ],
                 ),
                 child: TextField(
+                  controller: _searchController,
+                  onChanged: (val) => setState(() => _searchQuery = val),
                   style: theme.textTheme.bodyLarge,
                   decoration: InputDecoration(
                     hintText: 'Search haulers near you...',
@@ -857,9 +946,25 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                       PhosphorIconsRegular.magnifyingGlass,
                       color: theme.colorScheme.onSurface,
                     ),
-                    suffixIcon: Icon(
-                      PhosphorIconsRegular.slidersHorizontal,
-                      color: primaryColor,
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_searchQuery.isNotEmpty)
+                          IconButton(
+                            icon: Icon(Icons.close_rounded, color: theme.colorScheme.onSurface, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                        IconButton(
+                          icon: Icon(
+                            PhosphorIconsRegular.slidersHorizontal,
+                            color: _selectedAvailability == 'All' ? primaryColor : const Color(0xFFEDD34E),
+                          ),
+                          onPressed: _showAvailabilityFilterSheet,
+                        ),
+                      ],
                     ),
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(vertical: 16),
@@ -926,6 +1031,9 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                   final filtered = _getFilteredHaulers(db.haulers);
 
                   if (filtered.isEmpty) {
+                    final hasActiveFilter = _searchQuery.isNotEmpty ||
+                        _selectedCategory != 'All' ||
+                        _selectedAvailability != 'All';
                     return Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -937,7 +1045,9 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'No haulers registered yet.',
+                            hasActiveFilter
+                                ? 'No haulers match your filters.'
+                                : 'No haulers registered yet.',
                             style: TextStyle(
                               fontFamily: 'Sora',
                               fontSize: 16,
@@ -947,13 +1057,29 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Tap the + button to post as a hauler!',
+                            hasActiveFilter
+                                ? 'Try clearing your search or category filter.'
+                                : 'Tap the + button to post as a hauler!',
                             style: TextStyle(
                               fontFamily: 'DM Sans',
                               fontSize: 14,
                               color: isDark ? const Color(0xFF8A9A86) : Colors.grey,
                             ),
                           ),
+                          if (hasActiveFilter) ...[
+                            const SizedBox(height: 16),
+                            OutlinedButton(
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {
+                                  _searchQuery = '';
+                                  _selectedCategory = 'All';
+                                  _selectedAvailability = 'All';
+                                });
+                              },
+                              child: const Text('Clear Filters'),
+                            ),
+                          ],
                         ],
                       ),
                     );

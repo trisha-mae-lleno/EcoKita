@@ -4,6 +4,7 @@ import '../services/database_service.dart';
 import '../services/locations_data.dart';
 import 'settings_screen.dart';
 import 'login_screen.dart';
+import 'schedule_pickup_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -207,15 +208,17 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const _ListTileItem(
+                  _ListTileItem(
                     icon: PhosphorIconsRegular.clockCounterClockwise,
                     title: 'Pickup History',
                     subtitle: 'View past barangay and hauler pickups',
+                    onTap: () => _showPickupHistorySheet(context),
                   ),
-                  const _ListTileItem(
+                  _ListTileItem(
                     icon: PhosphorIconsRegular.gift,
                     title: 'Rewards & Vouchers',
                     subtitle: 'Redeem your EcoPoints',
+                    onTap: () => _showRewardsSheet(context),
                   ),
                   const SizedBox(height: 32),
                   SizedBox(
@@ -255,6 +258,447 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  void _showPickupHistorySheet(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryColor = theme.colorScheme.primary;
+    final borderColor = isDark ? const Color(0xFF2B343B) : const Color(0xFFE8EDE0);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return ListenableBuilder(
+          listenable: DatabaseService.instance,
+          builder: (context, _) {
+            final db = DatabaseService.instance;
+            final pickups = db.pickupHistory;
+
+            return DraggableScrollableSheet(
+              initialChildSize: 0.65,
+              minChildSize: 0.4,
+              maxChildSize: 0.9,
+              expand: false,
+              builder: (context, scrollController) {
+                return Container(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF2B343B) : Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Pickup History',
+                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          TextButton.icon(
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const SchedulePickupScreen(),
+                                ),
+                              );
+                            },
+                            icon: Icon(PhosphorIconsRegular.calendar, size: 16, color: primaryColor),
+                            label: Text(
+                              'Schedule',
+                              style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        'Registered Barangay: ${db.userBarangay}, ${db.userCity}',
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                      ),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: pickups.isEmpty
+                            ? Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      PhosphorIconsRegular.truck,
+                                      size: 48,
+                                      color: isDark ? const Color(0xFF8A9A86) : Colors.grey,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'No pickups recorded yet',
+                                      style: theme.textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Tap Schedule above to view or confirm your barangay collection schedule.',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ListView.separated(
+                                controller: scrollController,
+                                itemCount: pickups.length,
+                                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                                itemBuilder: (context, index) {
+                                  final item = pickups[index];
+                                  final status = (item['status'] ?? 'Scheduled').toString();
+                                  final isDone = status.toLowerCase() == 'completed';
+                                  final statusColor = isDone ? const Color(0xFF6FCF97) : const Color(0xFFEDD34E);
+
+                                  return Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: isDark ? const Color(0xFF161A1D) : const Color(0xFFF5F7F2),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: borderColor),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: primaryColor.withValues(alpha: 0.12),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            PhosphorIconsRegular.truck,
+                                            color: primaryColor,
+                                            size: 20,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                (item['barangay'] ?? db.userBarangay).toString(),
+                                                style: theme.textTheme.titleSmall?.copyWith(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${item['date']}  •  ${item['time']}',
+                                                style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                (item['paymentMethod'] ?? 'Free (LGU-sponsored)').toString(),
+                                                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: statusColor.withValues(alpha: 0.18),
+                                            borderRadius: BorderRadius.circular(100),
+                                          ),
+                                          child: Text(
+                                            status,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: isDone
+                                                  ? const Color(0xFF2D6A4F)
+                                                  : const Color(0xFF8A760E),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showRewardsSheet(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryColor = theme.colorScheme.primary;
+    final borderColor = isDark ? const Color(0xFF2B343B) : const Color(0xFFE8EDE0);
+
+    const catalog = [
+      {
+        'title': 'Baybayin Cleanup Kit',
+        'partner': 'Baybayin Coastal Volunteers',
+        'cost': 50,
+        'category': 'Donation',
+        'icon': '🌊',
+      },
+      {
+        'title': 'Eco-Tote Bag Voucher',
+        'partner': 'Davao Zero-Waste Co-op',
+        'cost': 60,
+        'category': 'Voucher',
+        'icon': '🛍️',
+      },
+      {
+        'title': 'Compost Bin Seeding',
+        'partner': 'Urban Harvest Davao',
+        'cost': 75,
+        'category': 'Donation',
+        'icon': '🌱',
+      },
+      {
+        'title': 'Plant 1 Native Tree',
+        'partner': 'TANIM Association',
+        'cost': 100,
+        'category': 'Donation',
+        'icon': '🌳',
+      },
+      {
+        'title': 'Green Refill Station ₱50 Off',
+        'partner': 'Local Refillery Partner',
+        'cost': 120,
+        'category': 'Voucher',
+        'icon': '🧴',
+      },
+      {
+        'title': 'Upcycled School Supply Kit',
+        'partner': 'GreenClassroom PH',
+        'cost': 200,
+        'category': 'Donation',
+        'icon': '🎒',
+      },
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return ListenableBuilder(
+          listenable: DatabaseService.instance,
+          builder: (context, _) {
+            final db = DatabaseService.instance;
+            final redeemed = db.redeemedRewards;
+
+            return DraggableScrollableSheet(
+              initialChildSize: 0.78,
+              minChildSize: 0.45,
+              maxChildSize: 0.92,
+              expand: false,
+              builder: (context, scrollController) {
+                return Container(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF2B343B) : Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Rewards & Vouchers',
+                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEDD34E),
+                              borderRadius: BorderRadius.circular(100),
+                            ),
+                            child: Text(
+                              '${db.ecoPoints} pts',
+                              style: const TextStyle(
+                                color: Color(0xFF1A1A1A),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: ListView(
+                          controller: scrollController,
+                          children: [
+                            ...catalog.map((reward) {
+                              final cost = reward['cost'] as int;
+                              final canAfford = db.ecoPoints >= cost;
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: isDark ? const Color(0xFF161A1D) : const Color(0xFFF5F7F2),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: borderColor),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Text(reward['icon'] as String, style: const TextStyle(fontSize: 28)),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            reward['title'] as String,
+                                            style: theme.textTheme.titleSmall?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${reward['partner']} • $cost pts',
+                                            style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    ElevatedButton(
+                                      onPressed: canAfford
+                                          ? () async {
+                                              final ok = await db.redeemPoints(
+                                                title: reward['title'] as String,
+                                                partner: reward['partner'] as String,
+                                                cost: cost,
+                                                category: reward['category'] as String,
+                                              );
+                                              if (ok && context.mounted) {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      'Redeemed "${reward['title']}"!',
+                                                    ),
+                                                    backgroundColor: primaryColor,
+                                                    behavior: SnackBarBehavior.floating,
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          : null,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: primaryColor,
+                                        foregroundColor: isDark ? Colors.black : Colors.white,
+                                        disabledBackgroundColor: Colors.grey.withValues(alpha: 0.2),
+                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        elevation: 0,
+                                      ),
+                                      child: const Text(
+                                        'Redeem',
+                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                            if (redeemed.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              Text(
+                                'Redeemed History',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              ...redeemed.map((r) => Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: primaryColor.withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: primaryColor.withValues(alpha: 0.3),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(PhosphorIconsRegular.checkCircle, color: primaryColor),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                r['title'].toString(),
+                                                style: theme.textTheme.titleSmall?.copyWith(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              Text(
+                                                'Code: ${r['code']}  •  -${r['cost']} pts',
+                                                style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
         );
       },
     );

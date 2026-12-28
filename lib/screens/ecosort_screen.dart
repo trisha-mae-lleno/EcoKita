@@ -1,13 +1,16 @@
-import 'dart:io';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:camera/camera.dart';
-import 'package:tflite_flutter/tflite_flutter.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter/services.dart';
 import '../widgets/ecokita_logo.dart';
 import '../services/database_service.dart';
+import '../services/ecosort_interpreter.dart';
+import '../services/ecosort_xai_engine.dart';
+
+enum _XaiOverlayMode { lime, mask, heatmap, gradCam }
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  EcoSort Screen
@@ -36,7 +39,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
   String? _cameraError;
 
   // TFLite
-  Interpreter? _interpreter;
+  EcoSortInterpreter? _interpreter;
   List<String> _labels = [
     'battery', 'biological', 'cardboard', 'clothes', 'glass',
     'metal', 'paper', 'plastic', 'shoes', 'trash',
@@ -51,27 +54,38 @@ class _EcoSortScreenState extends State<EcoSortScreen>
   final String _normMode = '[0, 255]';
   final String _channelOrder = 'RGB';
 
-  // ── XAI State ───────────────────────────────────────────────────────────────
-  // Frozen captured frame bytes (displayed instead of live camera after scan)
+  // ── XAI State (Local LIME + Optional Dual-Output Grad-CAM) ────────────────
+  // Frozen cropped square frame bytes (displayed 1:1 with overlays)
   Uint8List? _frozenFrameBytes;
-  // Resized img.Image for reuse in occlusion
-  img.Image? _capturedResized;
-  // Occlusion sensitivity map per class index: classIdx -> List<double> (49 values, 7x7)
-  Map<int, List<double>>? _occlusionCache;
-  // Currently visualised class index for heatmap
+  // SLIC-lite superpixel segmentation for the current image
+  SuperpixelSegmentation? _segmentation;
+  // Collected perturbation masks and all-class CNN predictions (computed once per image!)
+  List<List<double>>? _limeMasks;
+  List<List<double>>? _limeSamplePredictions;
+  // Cached local LIME explanation per class index (instant switching across all 10 classes!)
+  final Map<int, LimeExplanation> _limeCache = {};
+  // Optional dual-output Grad-CAM weights + cached per-class results
+  GradCamWeights? _gradCamWeights;
+  List<List<List<double>>>? _lastConvFeatures;
+  final Map<int, GradCamResult> _gradCamCache = {};
+  bool _hasDualOutputModel = false;
+  // Currently visualised class index
   int _xaiClassIndex = -1;
-  // Rendered heatmap PNG overlay
-  Uint8List? _heatmapBytes;
-  // Whether the heatmap overlay is toggled on
+  // Selected overlay mode
+  _XaiOverlayMode _overlayMode = _XaiOverlayMode.lime;
+  // Whether the overlay is toggled on
   bool _heatmapVisible = true;
-  // Whether we are computing the occlusion map
+  // Whether we are computing LIME perturbation samples
   bool _isComputingXai = false;
+  // Live progress (0.0 – 1.0)
+  double _xaiProgress = 0.0;
+  String _xaiStatusText = '';
+  // Cancellation token incremented on every new scan / reset
+  int _scanToken = 0;
 
-  // Occlusion grid dimensions
-  static const int _gridSize = 7;    // 7×7 = 49 patches
-  static const int _patchSize = 32;  // pixels per patch (224/7 ≈ 32)
-  // Neutral gray fill value (matches [0,255] raw mode)
-  static const double _grayFill = 128.0;
+  // LIME configuration
+  static const int _limeGridDim = 4; // 4×4 = 16 superpixels
+  static const int _limeNumSamples = 64; // balanced binary perturbations
 
   // ── Dynamic Theme Colors ───────────────────────────────────────────────────
   Color get _bg => Theme.of(context).scaffoldBackgroundColor;
@@ -107,24 +121,59 @@ class _EcoSortScreenState extends State<EcoSortScreen>
 
   Future<void> _initAll() async {
     await _loadModel();
-    await _initCamera();
+    if (_modelReady) {
+      await _initCamera();
+    }
   }
 
   Future<void> _loadModel() async {
     try {
-      _interpreter = await Interpreter.fromAsset(
-        'assets/model/ecosort_model.tflite',
-      );
       final labelData = await rootBundle.loadString('assets/model/labels.txt');
       _labels = labelData.trim().split('\n').map((e) => e.trim()).toList();
 
+      // Automatically prefer dual-output Grad-CAM model + class weights if present
+      bool loadedDual = false;
+      try {
+        final weightsRaw =
+            await rootBundle.loadString('assets/model/class_weights.json');
+        final parsedWeights = GradCamWeights.fromJson(
+          jsonDecode(weightsRaw) as Map<String, dynamic>,
+        );
+        final dualInterp = await EcoSortInterpreter.fromAsset(
+          'assets/model/ecosort_xai.tflite',
+        );
+        if (dualInterp.hasDualOutput) {
+          _interpreter = dualInterp;
+          _gradCamWeights = parsedWeights;
+          _hasDualOutputModel = true;
+          loadedDual = true;
+          debugPrint(
+            'Dual-output Grad-CAM model loaded — fmap: ${dualInterp.featureMapShape}',
+          );
+        } else {
+          dualInterp.close();
+        }
+      } on UnsupportedError {
+        rethrow;
+      } catch (_) {
+        // Dual-output assets not exported yet — fall back to standard model + LIME
+      }
+
+      if (!loadedDual) {
+        _interpreter = await EcoSortInterpreter.fromAsset(
+          'assets/model/ecosort_model.tflite',
+        );
+        _hasDualOutputModel = false;
+      }
+
       if (_interpreter != null) {
-        final inputTensor = _interpreter!.getInputTensors()[0];
         debugPrint(
-          'Model loaded — type: ${inputTensor.type}  shape: ${inputTensor.shape}',
+          'Model loaded — type: ${_interpreter!.inputType}  shape: ${_interpreter!.inputShape}  dualOutput: $_hasDualOutputModel',
         );
       }
       if (mounted) setState(() => _modelReady = true);
+    } on UnsupportedError catch (e) {
+      if (mounted) setState(() => _cameraError = e.message);
     } catch (e) {
       if (mounted) setState(() => _cameraError = 'Model load failed: $e');
     }
@@ -152,6 +201,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
 
   @override
   void dispose() {
+    _scanToken++;
     _tabController.dispose();
     _pulseCtrl.dispose();
     _cameraController?.dispose();
@@ -220,10 +270,8 @@ class _EcoSortScreenState extends State<EcoSortScreen>
   // ─────────────────────────────────────────────────────────────────────────
   //  Inference
   // ─────────────────────────────────────────────────────────────────────────
-  /// Runs the TFLite model on a pre-resized img.Image and returns raw
-  /// softmax scores as List of doubles.
-  List<double> _runInference(img.Image resized) {
-    final input = List.generate(
+  List<List<List<List<double>>>> _buildInputTensor(img.Image resized) {
+    return List.generate(
       1,
       (_) => List.generate(224, (y) => List.generate(224, (x) {
         final p = resized.getPixel(x, y);
@@ -231,55 +279,88 @@ class _EcoSortScreenState extends State<EcoSortScreen>
         final g = p.g.toDouble();
         final b = _channelOrder == 'RGB' ? p.b.toDouble() : p.r.toDouble();
         switch (_normMode) {
-          case '[0, 1]':  return [r / 255.0, g / 255.0, b / 255.0];
-          case '[-1, 1]': return [(r / 127.5) - 1.0, (g / 127.5) - 1.0, (b / 127.5) - 1.0];
+          case '[0, 1]':
+            return [r / 255.0, g / 255.0, b / 255.0];
+          case '[-1, 1]':
+            return [(r / 127.5) - 1.0, (g / 127.5) - 1.0, (b / 127.5) - 1.0];
           case 'ImageNet':
-            return [((r / 255.0) - 0.485) / 0.229,
-                    ((g / 255.0) - 0.456) / 0.224,
-                    ((b / 255.0) - 0.406) / 0.225];
-          default: return [r, g, b];
+            return [
+              ((r / 255.0) - 0.485) / 0.229,
+              ((g / 255.0) - 0.456) / 0.224,
+              ((b / 255.0) - 0.406) / 0.225,
+            ];
+          default:
+            return [r, g, b];
         }
       })),
     );
-    final numClasses = _interpreter!.getOutputTensors()[0].shape.last;
+  }
+
+  List<double> _runTensorInference(List<List<List<List<double>>>> input) {
+    final numClasses = _interpreter!.numClasses;
     final output = [List<double>.filled(numClasses, 0.0)];
     _interpreter!.run(input, output);
     return output[0];
   }
 
+  List<double> _baselineFillPixel(List<double> meanRgb) {
+    final r = meanRgb[0];
+    final g = meanRgb[1];
+    final b = meanRgb[2];
+    switch (_normMode) {
+      case '[0, 1]':
+        return [r / 255.0, g / 255.0, b / 255.0];
+      case '[-1, 1]':
+        return [(r / 127.5) - 1.0, (g / 127.5) - 1.0, (b / 127.5) - 1.0];
+      case 'ImageNet':
+        return [
+          ((r / 255.0) - 0.485) / 0.229,
+          ((g / 255.0) - 0.456) / 0.224,
+          ((b / 255.0) - 0.406) / 0.225,
+        ];
+      default:
+        return [r, g, b];
+    }
+  }
+
   Future<void> _captureAndClassify() async {
     if (!_cameraReady || !_modelReady || _isClassifying) return;
     HapticFeedback.lightImpact();
+    final currentToken = ++_scanToken;
     setState(() {
       _isClassifying = true;
       _result = null;
       _frozenFrameBytes = null;
-      _capturedResized = null;
-      _occlusionCache = null;
-      _heatmapBytes = null;
+      _segmentation = null;
+      _limeMasks = null;
+      _limeSamplePredictions = null;
+      _limeCache.clear();
+      _lastConvFeatures = null;
+      _gradCamCache.clear();
+      _overlayMode = _XaiOverlayMode.lime;
       _heatmapVisible = true;
       _xaiClassIndex = -1;
+      _xaiProgress = 0.0;
+      _xaiStatusText = '';
     });
 
     try {
       await Future.delayed(const Duration(milliseconds: 400));
       final xfile = await _cameraController!.takePicture();
-      final bytes = await File(xfile.path).readAsBytes();
-      final rawImage = img.decodeImage(bytes);
-      if (rawImage == null) throw Exception('Could not decode image');
+      final bytes = await xfile.readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) throw Exception('Could not decode image');
 
-      // Keep original bytes for the frozen frame display
-      final frozenBytes = bytes;
+      // Bake EXIF rotation so crop, inference, display, and LIME/Grad-CAM share orientation
+      final rawImage = img.bakeOrientation(decoded);
 
-      // Viewfinder-targeted cropping:
-      // Crop the central region bounded by the viewfinder box (70% of min dimension,
-      // centered around the focus area) rather than squashing the entire cluttered frame.
+      // Viewfinder-targeted cropping (70% central square)
       final minDim = math.min(rawImage.width, rawImage.height);
       final boxSize = (minDim * 0.70).round();
       final cx = rawImage.width ~/ 2;
       final cy = (rawImage.height * 0.45).round();
-      final cropX = math.max(0, cx - boxSize ~/ 2);
-      final cropY = math.max(0, cy - boxSize ~/ 2);
+      final cropX = math.max(0, math.min(cx - boxSize ~/ 2, rawImage.width - boxSize));
+      final cropY = math.max(0, math.min(cy - boxSize ~/ 2, rawImage.height - boxSize));
       final cropped = img.copyCrop(
         rawImage,
         x: cropX,
@@ -288,61 +369,86 @@ class _EcoSortScreenState extends State<EcoSortScreen>
         height: math.min(boxSize, rawImage.height - cropY),
       );
 
-      final resized = img.copyResize(cropped, width: 224, height: 224);
-      final predictions = _runInference(resized);
+      // Store the EXACT cropped square so every overlay aligns 1:1 with the photo
+      final frozenBytes = Uint8List.fromList(img.encodeJpg(cropped, quality: 92));
 
-      // Top-3
+      final resized = img.copyResize(cropped, width: 224, height: 224);
+      final baseInput = _buildInputTensor(resized);
+      List<double> predictions;
+      List<List<List<double>>>? convFeatures;
+
+      if (_hasDualOutputModel && _interpreter!.hasDualOutput) {
+        final dual = _interpreter!.runDualOutput(baseInput);
+        predictions = dual.$1;
+        convFeatures = dual.$2;
+      } else {
+        predictions = _runTensorInference(baseInput);
+      }
+
+      if (!mounted || currentToken != _scanToken) return;
+
+      // Keep ALL 10 CNN predictions sorted descending (rank #1 through #10)
       final indices = List.generate(predictions.length, (i) => i);
       indices.sort((a, b) => predictions[b].compareTo(predictions[a]));
-      final top3 = indices.take(3).map((idx) => {
-        'label':      idx < _labels.length ? _labels[idx] : 'Unknown-$idx',
-        'confidence': predictions[idx],
-        'classIdx':   idx,
+      final rankedAll = indices.asMap().entries.map((entry) {
+        final rank = entry.key + 1;
+        final idx = entry.value;
+        final label = idx < _labels.length ? _labels[idx] : 'Unknown-$idx';
+        return {
+          'rank': rank,
+          'label': label,
+          'confidence': predictions[idx],
+          'classIdx': idx,
+          'category': _getCategoryForLabel(label),
+        };
       }).toList();
 
       debugPrint('\n=============================================');
-      for (int rank = 0; rank < top3.length; rank++) {
-        final p = top3[rank];
+      for (final p in rankedAll) {
         debugPrint(
-          ' ${rank + 1}. ${(p['label'] as String).toUpperCase().padRight(15)} -> '
+          ' ${p['rank'].toString().padLeft(2)}. '
+          '${(p['label'] as String).toUpperCase().padRight(15)} -> '
           '${((p['confidence'] as double) * 100).toStringAsFixed(2)}%',
         );
       }
       debugPrint('=============================================');
 
-      final allScores = List.generate(predictions.length, (i) => {
-        'index': i,
-        'label': i < _labels.length ? _labels[i] : 'idx$i',
-        'score': predictions[i],
-      });
+      final best = rankedAll[0];
+      final bestLabel = best['label'] as String;
+      final bestConf = best['confidence'] as double;
+      final bestClassIdx = best['classIdx'] as int;
+      final category = best['category'] as String;
 
-      final bestLabel    = top3[0]['label'] as String;
-      final bestConf     = top3[0]['confidence'] as double;
-      final bestClassIdx = top3[0]['classIdx'] as int;
-      final category     = _getCategoryForLabel(bestLabel);
+      // Compute real Grad-CAM immediately if dual-output model is loaded
+      if (convFeatures != null && _gradCamWeights != null) {
+        _lastConvFeatures = convFeatures;
+        _gradCamCache[bestClassIdx] = EcoSortXaiEngine.computeGradCam(
+          classIdx: bestClassIdx,
+          convFeatures: convFeatures,
+          classWeights: _gradCamWeights!,
+        );
+      }
 
       HapticFeedback.mediumImpact();
       if (mounted) {
         setState(() {
           _isClassifying = false;
           _frozenFrameBytes = frozenBytes;
-          _capturedResized  = resized;
-          _xaiClassIndex    = bestClassIdx;
+          _xaiClassIndex = bestClassIdx;
           _result = {
-            'label':      bestLabel,
-            'category':   category,
+            'label': bestLabel,
+            'category': category,
             'confidence': bestConf,
-            'classIdx':   bestClassIdx,
-            'top3':       top3,
-            'guide':      _guideFor(category),
-            'icon':       _iconFor(category),
-            'allScores':  allScores,
+            'classIdx': bestClassIdx,
+            'rankedAll': rankedAll,
+            'guide': _guideFor(category),
+            'icon': _iconFor(category),
           };
         });
       }
 
-      // Start XAI computation in background (non-blocking)
-      _computeOcclusionMap(resized, bestClassIdx);
+      // Compute local LIME perturbations once for ALL 10 classes (non-blocking)
+      _computeLocalLime(resized, baseInput, predictions, bestClassIdx, currentToken);
     } catch (e) {
       if (mounted) {
         setState(() => _isClassifying = false);
@@ -355,164 +461,190 @@ class _EcoSortScreenState extends State<EcoSortScreen>
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  //  Occlusion Sensitivity XAI Engine
+  //  Local LIME Engine (SLIC-lite Superpixels + Weighted Ridge Surrogate)
   // ─────────────────────────────────────────────────────────────────────────
-  /// Runs occlusion sensitivity for [targetClassIdx] by sliding a neutral-gray
-  /// patch across the 224×224 image in a 7×7 grid (32px patches).
-  /// Results are cached so switching classes is instant.
-  Future<void> _computeOcclusionMap(img.Image resized, int targetClassIdx) async {
+  /// Computes SLIC-lite superpixels and runs [_limeNumSamples] balanced binary
+  /// perturbations ONCE per captured image. Since each forward pass returns all
+  /// 10 CNN probabilities, switching between ANY of the 10 classes fits its own
+  /// local weighted Ridge regression instantly (< 2 ms).
+  Future<void> _computeLocalLime(
+    img.Image resized,
+    List<List<List<List<double>>>> baseInput,
+    List<double> basePredictions,
+    int initialClassIdx,
+    int currentToken,
+  ) async {
     if (_interpreter == null) return;
-    if (_occlusionCache != null && _occlusionCache!.containsKey(targetClassIdx)) {
-      _renderHeatmap(targetClassIdx);
-      return;
-    }
 
-    setState(() => _isComputingXai = true);
+    setState(() {
+      _isComputingXai = true;
+      _xaiProgress = 0.02;
+      _xaiStatusText = 'Segmenting…';
+    });
+    await Future.delayed(Duration.zero);
+    if (!mounted || currentToken != _scanToken) return;
 
     try {
-      // Baseline confidence for the target class
-      final baseline = _runInference(resized)[targetClassIdx];
+      final seg = EcoSortXaiEngine.segmentSuperpixels(
+        resized,
+        gridDim: _limeGridDim,
+      );
+      final masks = EcoSortXaiEngine.generatePerturbationMasks(
+        seg.count,
+        numSamples: _limeNumSamples,
+        seed: 42,
+      );
+      final fill = _baselineFillPixel(seg.meanRgb);
 
-      final scores = List<double>.filled(_gridSize * _gridSize, 0.0);
-      final step = 224 ~/ _gridSize; // 32
+      // Sample 0 is always the unperturbed baseline image
+      final samplePreds = <List<double>>[basePredictions];
 
-      for (int row = 0; row < _gridSize; row++) {
-        for (int col = 0; col < _gridSize; col++) {
-          // Clone the image and fill the patch with gray
-          final occluded = img.Image.from(resized);
-          final x0 = col * step;
-          final y0 = row * step;
-          final x1 = math.min(x0 + _patchSize, 223);
-          final y1 = math.min(y0 + _patchSize, 223);
+      // Pre-allocate one reusable perturbed tensor buffer
+      final workInput = List.generate(
+        1,
+        (_) => List.generate(
+          224,
+          (y) => List.generate(224, (x) => List<double>.from(baseInput[0][y][x])),
+        ),
+      );
+      final labels = seg.labels;
 
-          for (int py = y0; py <= y1; py++) {
-            for (int px = x0; px <= x1; px++) {
-              occluded.setPixelRgb(px, py,
-                _grayFill.round(), _grayFill.round(), _grayFill.round());
-            }
+      for (int s = 1; s < masks.length; s++) {
+        if (!mounted || currentToken != _scanToken) return;
+        final mask = masks[s];
+
+        // Fill only masked-out superpixels; keep active superpixels from baseInput
+        for (int y = 0; y < 224; y++) {
+          final baseRow = baseInput[0][y];
+          final workRow = workInput[0][y];
+          final rowOffset = y * 224;
+          for (int x = 0; x < 224; x++) {
+            final spId = labels[rowOffset + x];
+            workRow[x] = mask[spId] > 0.5 ? baseRow[x] : fill;
           }
+        }
 
-          final conf = _runInference(occluded)[targetClassIdx];
-          // Confidence DROP = how important this region is
-          scores[row * _gridSize + col] = (baseline - conf).clamp(-1.0, 1.0);
+        List<double> probs;
+        if (_hasDualOutputModel && _interpreter!.hasDualOutput) {
+          probs = _interpreter!.runDualOutput(workInput).$1;
+        } else {
+          probs = _runTensorInference(workInput);
+        }
+        samplePreds.add(probs);
+
+        if (s % 2 == 0 || s == masks.length - 1) {
+          if (mounted && currentToken == _scanToken) {
+            setState(() {
+              _xaiProgress = (s + 1) / masks.length;
+              _xaiStatusText = 'LIME ${((s + 1) / masks.length * 100).round()}%';
+            });
+          }
+          await Future.delayed(Duration.zero);
         }
       }
 
-      _occlusionCache ??= {};
-      _occlusionCache![targetClassIdx] = scores;
+      if (!mounted || currentToken != _scanToken) return;
 
-      if (mounted) {
-        setState(() => _isComputingXai = false);
-        _renderHeatmap(targetClassIdx);
-      }
-    } catch (e) {
-      debugPrint('Occlusion computation failed: $e');
-      if (mounted) setState(() => _isComputingXai = false);
-    }
-  }
+      _segmentation = seg;
+      _limeMasks = masks;
+      _limeSamplePredictions = samplePreds;
 
-  /// Upscales the 7×7 occlusion score grid to a 224×224 semi-transparent
-  /// Jet-coloured PNG and stores it in [_heatmapBytes].
-  void _renderHeatmap(int classIdx) {
-    final scores = _occlusionCache?[classIdx];
-    if (scores == null || scores.isEmpty) return;
+      // Fit & cache local LIME for the currently selected class immediately
+      final explanation = EcoSortXaiEngine.buildLimeExplanation(
+        classIdx: initialClassIdx,
+        segmentation: seg,
+        masks: masks,
+        samplePredictions: samplePreds,
+      );
+      _limeCache[initialClassIdx] = explanation;
 
-    // Normalise scores to [0,1] — only positive drops matter
-    final maxVal = scores.reduce((a, b) => a > b ? a : b);
-    final minVal = scores.reduce((a, b) => a < b ? a : b);
-    final range  = (maxVal - minVal).abs();
-    final norm   = range > 0
-        ? scores.map((s) => ((s - minVal) / range).clamp(0.0, 1.0)).toList()
-        : List<double>.filled(scores.length, 0.0);
-
-    // Build 224×224 heatmap using bilinear-ish upscaling
-    const size = 224;
-    final heatImg = img.Image(width: size, height: size);
-    final step = size / _gridSize;
-
-    for (int py = 0; py < size; py++) {
-      for (int px = 0; px < size; px++) {
-        // Nearest-grid cell (with sub-pixel blending)
-        final gxF = (px / step).clamp(0.0, _gridSize - 1.0001);
-        final gyF = (py / step).clamp(0.0, _gridSize - 1.0001);
-        final gx0 = gxF.floor();
-        final gy0 = gyF.floor();
-        final gx1 = (gx0 + 1).clamp(0, _gridSize - 1);
-        final gy1 = (gy0 + 1).clamp(0, _gridSize - 1);
-        final tx = gxF - gx0;
-        final ty = gyF - gy0;
-
-        final v00 = norm[gy0 * _gridSize + gx0];
-        final v10 = norm[gy0 * _gridSize + gx1];
-        final v01 = norm[gy1 * _gridSize + gx0];
-        final v11 = norm[gy1 * _gridSize + gx1];
-        final val = v00 * (1 - tx) * (1 - ty)
-                  + v10 * tx * (1 - ty)
-                  + v01 * (1 - tx) * ty
-                  + v11 * tx * ty;
-
-        // Jet colormap
-        final rgba = _jetColormap(val, alpha: 180);
-        heatImg.setPixelRgba(px, py, rgba[0], rgba[1], rgba[2], rgba[3]);
-      }
-    }
-
-    final pngBytes = Uint8List.fromList(img.encodePng(heatImg));
-    if (mounted) {
       setState(() {
-        _heatmapBytes   = pngBytes;
-        _xaiClassIndex  = classIdx;
-        _heatmapVisible = true;
+        _isComputingXai = false;
+        _xaiProgress = 1.0;
+        _xaiStatusText = '';
       });
+    } catch (e) {
+      debugPrint('Local LIME computation failed: $e');
+      if (mounted && currentToken == _scanToken) {
+        setState(() {
+          _isComputingXai = false;
+          _xaiStatusText = '';
+        });
+      }
     }
   }
 
-  /// Returns [R, G, B, A] for a Jet colormap value in [0,1].
-  List<int> _jetColormap(double t, {int alpha = 180}) {
-    t = t.clamp(0.0, 1.0);
-    int r, g, b;
-    if (t < 0.125) {
-      r = 0; g = 0; b = (255 * (0.5 + t * 4)).round();
-    } else if (t < 0.375) {
-      r = 0; g = (255 * (t - 0.125) * 4).round(); b = 255;
-    } else if (t < 0.625) {
-      r = (255 * (t - 0.375) * 4).round(); g = 255; b = (255 * (1 - (t - 0.375) * 4)).round();
-    } else if (t < 0.875) {
-      r = 255; g = (255 * (1 - (t - 0.625) * 4)).round(); b = 0;
-    } else {
-      r = (255 * (1 - (t - 0.875) * 4)).round(); g = 0; b = 0;
-    }
-    return [r.clamp(0, 255), g.clamp(0, 255), b.clamp(0, 255), alpha];
-  }
-
-  /// Called when user taps one of the Top-3 prediction bars.
+  /// Ensures both Local LIME and (if available) Grad-CAM are cached for [classIdx].
   void _selectXaiClass(int classIdx) {
-    if (_capturedResized == null) return;
+    if (_result == null) return;
     HapticFeedback.selectionClick();
+
+    // Instant local Ridge surrogate fit for any of the 10 classes!
+    if (!_limeCache.containsKey(classIdx) &&
+        _segmentation != null &&
+        _limeMasks != null &&
+        _limeSamplePredictions != null) {
+      _limeCache[classIdx] = EcoSortXaiEngine.buildLimeExplanation(
+        classIdx: classIdx,
+        segmentation: _segmentation!,
+        masks: _limeMasks!,
+        samplePredictions: _limeSamplePredictions!,
+      );
+    }
+
+    // Instant Grad-CAM for any of the 10 classes when dual-output model is loaded
+    if (!_gradCamCache.containsKey(classIdx) &&
+        _lastConvFeatures != null &&
+        _gradCamWeights != null) {
+      _gradCamCache[classIdx] = EcoSortXaiEngine.computeGradCam(
+        classIdx: classIdx,
+        convFeatures: _lastConvFeatures!,
+        classWeights: _gradCamWeights!,
+      );
+    }
 
     setState(() {
       _xaiClassIndex = classIdx;
       _heatmapVisible = true;
     });
+  }
 
-    if (_occlusionCache != null && _occlusionCache!.containsKey(classIdx)) {
-      _renderHeatmap(classIdx);
-    } else {
-      _computeOcclusionMap(_capturedResized!, classIdx);
+  LimeExplanation? get _currentLime => _limeCache[_xaiClassIndex];
+  GradCamResult? get _currentGradCam => _gradCamCache[_xaiClassIndex];
+
+  Uint8List? _activeOverlayPng() {
+    final lime = _currentLime;
+    switch (_overlayMode) {
+      case _XaiOverlayMode.lime:
+        return lime?.superpixelOverlayPng;
+      case _XaiOverlayMode.mask:
+        return lime?.positiveMaskPng;
+      case _XaiOverlayMode.heatmap:
+        return lime?.smoothHeatmapPng;
+      case _XaiOverlayMode.gradCam:
+        return _currentGradCam?.heatmapPng;
     }
   }
 
   /// Reset to live camera feed.
   void _resetToLiveCamera() {
     HapticFeedback.lightImpact();
+    _scanToken++;
     setState(() {
       _result = null;
       _frozenFrameBytes = null;
-      _capturedResized  = null;
-      _occlusionCache   = null;
-      _heatmapBytes     = null;
-      _heatmapVisible   = true;
-      _xaiClassIndex    = -1;
+      _segmentation = null;
+      _limeMasks = null;
+      _limeSamplePredictions = null;
+      _limeCache.clear();
+      _lastConvFeatures = null;
+      _gradCamCache.clear();
+      _overlayMode = _XaiOverlayMode.lime;
+      _heatmapVisible = true;
+      _xaiClassIndex = -1;
+      _isComputingXai = false;
+      _xaiProgress = 0.0;
+      _xaiStatusText = '';
     });
   }
 
@@ -569,42 +701,88 @@ class _EcoSortScreenState extends State<EcoSortScreen>
   // ─────────────────────────────────────────────────────────────────────────
   //  Semantic XAI Text Generation
   // ─────────────────────────────────────────────────────────────────────────
-  /// Returns semantic explanation for the primary prediction, plus a
-  /// comparative insight when rank #2 confidence > 15%.
+  //  Grounded Local LIME Explanation Generator (for ANY of the 10 classes)
+  // ─────────────────────────────────────────────────────────────────────────
+  /// Returns a complete single-image explanation grounded in the selected
+  /// class's actual CNN probability, rank, local LIME superpixel weights,
+  /// surrogate fidelity R², visual cues, and comparison with the #1 prediction.
   Map<String, String?> _buildXaiExplanation() {
-    if (_result == null) return {'primary': null, 'comparative': null};
+    if (_result == null) return {'primary': null, 'comparative': null, 'evidence': null};
 
-    final top3  = _result!['top3'] as List<dynamic>;
-    final rank1 = top3[0];
+    final rankedAll = _result!['rankedAll'] as List<dynamic>;
+    final rank1 = rankedAll[0] as Map<String, dynamic>;
     final rank1Label = (rank1['label'] as String).toLowerCase();
-    final rank1Conf  = (rank1['confidence'] as double) * 100;
-    final rank1Cat   = _getCategoryForLabel(rank1Label);
+    final rank1ClassIdx = rank1['classIdx'] as int;
 
-    // Primary explanation
+    final selected = rankedAll.cast<Map<String, dynamic>>().firstWhere(
+      (e) => e['classIdx'] == _xaiClassIndex,
+      orElse: () => rank1,
+    );
+    final selRank = selected['rank'] as int;
+    final selLabel = (selected['label'] as String).toLowerCase();
+    final selConf = (selected['confidence'] as double) * 100;
+    final selCat = selected['category'] as String;
+    final selIdx = selected['classIdx'] as int;
+
     final String primary;
-    if (rank1Conf >= 90) {
-      primary = 'The model is highly confident (${ rank1Conf.toStringAsFixed(1)}%) this item is ${rank1Label.toUpperCase()}. '
-                'Key visual cues: ${_visualCuesFor(rank1Label)}.';
-    } else if (rank1Conf >= 65) {
-      primary = 'Moderate confidence (${rank1Conf.toStringAsFixed(1)}%) for ${rank1Label.toUpperCase()}. '
-                'The highlighted regions show ${_visualCuesFor(rank1Label)}, consistent with $rank1Cat waste.';
+    if (selRank == 1 && selConf >= 90) {
+      primary = 'Local LIME explanation for #1 ${selLabel.toUpperCase()} (${selConf.toStringAsFixed(1)}% confidence, $selCat). '
+          'The CNN is highly confident this single image belongs to ${selLabel.toUpperCase()}. '
+          'Typical cues: ${_visualCuesFor(selLabel)}.';
+    } else if (selRank == 1 && selConf >= 65) {
+      primary = 'Local LIME explanation for #1 ${selLabel.toUpperCase()} (${selConf.toStringAsFixed(1)}% confidence, $selCat). '
+          'Moderate confidence — inspect the green supporting vs. red opposing superpixels to verify the decision. '
+          'Typical cues: ${_visualCuesFor(selLabel)}.';
+    } else if (selRank == 1) {
+      primary = 'Local LIME explanation for #1 ${selLabel.toUpperCase()} (${selConf.toStringAsFixed(1)}% confidence, $selCat). '
+          'Low confidence — mixed materials, background clutter, or partial occlusion may be splitting probability across multiple classes. '
+          'Tap any of the 10 classes to compare their local regions.';
     } else {
-      primary = 'Low confidence (${rank1Conf.toStringAsFixed(1)}%). The image may contain mixed materials or partial occlusion. '
-                'Tap a prediction bar to inspect what visual region drives each class.';
+      primary = 'Inspecting rank #$selRank candidate: ${selLabel.toUpperCase()} (${selConf.toStringAsFixed(1)}% confidence, $selCat). '
+          'LIME explains locally why the CNN assigns ${selConf.toStringAsFixed(1)}% to ${selLabel.toUpperCase()} rather than only #1 ${rank1Label.toUpperCase()}. '
+          'Typical cues for ${selLabel.toUpperCase()}: ${_visualCuesFor(selLabel)}.';
     }
 
-    // Comparative insight when rank #2 > 15%
+    // Grounded region-level evidence from the fitted local LIME linear model
+    String? evidence;
+    final lime = _limeCache[selIdx];
+    if (lime != null) {
+      final pos = lime.topSupporting;
+      final neg = lime.topOpposing;
+      final posDesc = pos.isNotEmpty
+          ? pos
+              .map((f) =>
+                  'R${f.superpixel.id + 1} (${f.superpixel.regionLabel}, +${f.weight.toStringAsFixed(3)})')
+              .join(', ')
+          : 'no strong positive regions';
+      final negDesc = neg.isNotEmpty
+          ? neg
+              .map((f) =>
+                  'R${f.superpixel.id + 1} (${f.superpixel.regionLabel}, ${f.weight.toStringAsFixed(3)})')
+              .join(', ')
+          : 'none significant';
+      evidence =
+          'Local linear surrogate (N=${lime.numSamples} perturbations, R²=${lime.rSquared.toStringAsFixed(2)}, '
+          'intercept=${lime.intercept.toStringAsFixed(3)}): '
+          'Supporting regions → $posDesc. Opposing regions → $negDesc.';
+    }
+
+    // Comparative explanation:
+    // - If inspecting #1 and #2 > 10%, compare #1 vs #2
+    // - If inspecting any rank #2–#10, always compare selected class vs #1
     String? comparative;
-    if (top3.length >= 2) {
-      final rank2      = top3[1];
+    if (selIdx == rank1ClassIdx && rankedAll.length >= 2) {
+      final rank2 = rankedAll[1] as Map<String, dynamic>;
       final rank2Label = (rank2['label'] as String).toLowerCase();
-      final rank2Conf  = (rank2['confidence'] as double) * 100;
-      if (rank2Conf > 15.0) {
+      final rank2Conf = (rank2['confidence'] as double) * 100;
+      if (rank2Conf > 10.0) {
         comparative = _compareLabels(rank1Label, rank2Label, rank2Conf);
       }
+    } else if (selIdx != rank1ClassIdx) {
+      comparative = _compareLabels(rank1Label, selLabel, selConf);
     }
 
-    return {'primary': primary, 'comparative': comparative};
+    return {'primary': primary, 'evidence': evidence, 'comparative': comparative};
   }
 
   String _visualCuesFor(String label) {
@@ -724,7 +902,8 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                   children: [
                     Icon(PhosphorIconsRegular.cpu, color: _green, size: 14),
                     const SizedBox(width: 6),
-                    Text('MobileNetV2 + XAI',
+                    Text(
+                      _hasDualOutputModel ? 'LIME + Grad-CAM' : 'Local LIME + XAI',
                       style: TextStyle(
                         fontFamily: 'DM Sans', fontSize: 12,
                         fontWeight: FontWeight.bold, color: _green)),
@@ -782,12 +961,71 @@ class _EcoSortScreenState extends State<EcoSortScreen>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Background: frozen frame OR live camera OR status
+                  // Background: aligned square frozen crop + active XAI overlay OR live camera OR status
                   if (_cameraError != null)
                     _buildViewfinderMessage('⚠️', _cameraError!, const Color(0xFFFF6B6B))
                   else if (_frozenFrameBytes != null)
-                    // Frozen captured frame
-                    Image.memory(_frozenFrameBytes!, fit: BoxFit.cover)
+                    Container(
+                      color: Colors.black,
+                      alignment: Alignment.center,
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.memory(_frozenFrameBytes!, fit: BoxFit.fill),
+                            if (_heatmapVisible && _activeOverlayPng() != null)
+                              Image.memory(
+                                _activeOverlayPng()!,
+                                fit: BoxFit.fill,
+                                gaplessPlayback: true,
+                              ),
+                            if (_heatmapVisible &&
+                                _overlayMode == _XaiOverlayMode.gradCam &&
+                                !_hasDualOutputModel)
+                              Container(
+                                color: Colors.black.withValues(alpha: 0.72),
+                                padding: const EdgeInsets.all(20),
+                                child: Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.layers_clear_rounded,
+                                        color: Color(0xFFEDD34E),
+                                        size: 32,
+                                      ),
+                                      const SizedBox(height: 10),
+                                      const Text(
+                                        'Grad-CAM Needs Dual-Output Model',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'Sora',
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Active ecosort_model.tflite only outputs [1, 10] scores.\n'
+                                        'Export ecosort_xai.tflite + class_weights.json via train_and_export_xai.py to enable live Grad-CAM.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'DM Sans',
+                                          fontSize: 11,
+                                          height: 1.4,
+                                          color: Colors.white.withValues(alpha: 0.8),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    )
                   else if (!_cameraReady)
                     _buildViewfinderMessage('⏳', 'Starting camera…', _dimText)
                   else
@@ -800,18 +1038,6 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                       ),
                     ),
 
-                  // ── Heatmap overlay (on frozen frame) ───────────────────
-                  if (_frozenFrameBytes != null &&
-                      _heatmapBytes != null &&
-                      _heatmapVisible)
-                    Positioned.fill(
-                      child: Image.memory(
-                        _heatmapBytes!,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                      ),
-                    ),
-
                   // ── XAI computing spinner overlay ───────────────────────
                   if (_isComputingXai)
                     Positioned(
@@ -820,7 +1046,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.7),
+                          color: Colors.black.withValues(alpha: 0.78),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Row(
@@ -832,7 +1058,10 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                                 color: _green, strokeWidth: 2),
                             ),
                             const SizedBox(width: 6),
-                            Text('XAI…',
+                            Text(
+                              _xaiStatusText.isNotEmpty
+                                  ? _xaiStatusText
+                                  : 'LIME ${(_xaiProgress * 100).round()}%',
                               style: const TextStyle(
                                 color: Colors.white, fontSize: 11,
                                 fontFamily: 'Sora', fontWeight: FontWeight.bold)),
@@ -841,8 +1070,8 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                       ),
                     ),
 
-                  // ── Heatmap toggle pill (shown when frozen frame visible) ─
-                  if (_frozenFrameBytes != null && _heatmapBytes != null)
+                  // ── Overlay visibility toggle pill ─────────────────────
+                  if (_frozenFrameBytes != null && _result != null)
                     Positioned(
                       top: 12,
                       left: 12,
@@ -854,7 +1083,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                           decoration: BoxDecoration(
                             color: _heatmapVisible
                                 ? _green.withValues(alpha: 0.9)
-                                : Colors.black.withValues(alpha: 0.6),
+                                : Colors.black.withValues(alpha: 0.65),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                               color: _heatmapVisible ? _green : Colors.white30),
@@ -869,7 +1098,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                                 color: Colors.white, size: 13),
                               const SizedBox(width: 5),
                               Text(
-                                'XAI Heatmap',
+                                _heatmapVisible ? 'Hide Overlay' : 'Show Overlay',
                                 style: const TextStyle(
                                   color: Colors.white, fontSize: 11,
                                   fontFamily: 'Sora', fontWeight: FontWeight.bold)),
@@ -1037,10 +1266,16 @@ class _EcoSortScreenState extends State<EcoSortScreen>
 
                 // Result cards
                 if (_result != null) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
+                  _buildOverlayModeBar(),
+                  const SizedBox(height: 12),
                   _buildResultCard(theme),
                   const SizedBox(height: 10),
                   _buildXaiCard(theme),
+                  const SizedBox(height: 10),
+                  _buildFeatureImportanceCard(theme),
+                  const SizedBox(height: 10),
+                  _buildGradCamCard(theme),
                   const SizedBox(height: 10),
                   _buildAllScoresCard(theme),
                 ],
@@ -1074,7 +1309,72 @@ class _EcoSortScreenState extends State<EcoSortScreen>
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  //  Result Card (with interactive Top 3 prediction bars)
+  //  Overlay Mode Selector (LIME / Mask / Heatmap / Grad-CAM)
+  // ─────────────────────────────────────────────────────────────────────────
+  Widget _buildOverlayModeBar() {
+    final modes = <(_XaiOverlayMode, String, IconData)>[
+      (_XaiOverlayMode.lime, 'LIME', Icons.grid_view_rounded),
+      (_XaiOverlayMode.mask, 'Mask', Icons.auto_awesome_rounded),
+      (_XaiOverlayMode.heatmap, 'Heatmap', Icons.thermostat_rounded),
+      (_XaiOverlayMode.gradCam, 'Grad-CAM', Icons.layers_rounded),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border),
+      ),
+      child: Row(
+        children: modes.map((entry) {
+          final mode = entry.$1;
+          final label = entry.$2;
+          final icon = entry.$3;
+          final active = _overlayMode == mode;
+          return Expanded(
+            child: GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  _overlayMode = mode;
+                  _heatmapVisible = true;
+                });
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                decoration: BoxDecoration(
+                  color: active ? _green.withValues(alpha: 0.16) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                  border: active ? Border.all(color: _green.withValues(alpha: 0.45)) : null,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 15, color: active ? _green : _dimText),
+                    const SizedBox(height: 3),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Sora',
+                        fontSize: 10.5,
+                        fontWeight: active ? FontWeight.bold : FontWeight.w500,
+                        color: active ? _green : _dimText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  //  Result Card (Top prediction + disposal guide + actions)
   // ─────────────────────────────────────────────────────────────────────────
   Widget _buildResultCard(ThemeData theme) {
     final cat   = _result!['category'] as String;
@@ -1142,116 +1442,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
               ],
             ),
           ),
-          const SizedBox(height: 18),
-
-          // ── Interactive Top 3 ──────────────────────────────────────────
-          Row(
-            children: [
-              Text('TOP 3 PREDICTIONS',
-                style: TextStyle(
-                  fontFamily: 'Sora', fontSize: 11, fontWeight: FontWeight.bold,
-                  letterSpacing: 1.1, color: _dimText)),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: _green.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text('Tap to inspect heatmap',
-                  style: TextStyle(fontFamily: 'DM Sans', fontSize: 10, color: _green,
-                    fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          ...(_result!['top3'] as List<dynamic>).asMap().entries.map((entry) {
-            final rank  = entry.key;
-            final pred  = entry.value;
-            final pLabel    = pred['label'] as String;
-            final pConf     = pred['confidence'] as double;
-            final pClassIdx = pred['classIdx'] as int;
-            final pCat      = _getCategoryForLabel(pLabel);
-            final pColor    = _colorFor(pCat);
-            final isSelected = pClassIdx == _xaiClassIndex;
-            final isComputing = _isComputingXai && isSelected;
-
-            return GestureDetector(
-              onTap: () => _selectXaiClass(pClassIdx),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? pColor.withValues(alpha: 0.08)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected ? pColor.withValues(alpha: 0.5) : Colors.transparent,
-                    width: 1.5,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        // Rank badge
-                        Container(
-                          width: 22, height: 22,
-                          decoration: BoxDecoration(
-                            color: rank == 0 ? pColor : pColor.withValues(alpha: 0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Text('${rank + 1}',
-                              style: TextStyle(
-                                fontSize: 10, fontWeight: FontWeight.bold,
-                                color: rank == 0 ? Colors.white : pColor)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(pLabel,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontSize: 13, fontWeight: FontWeight.w600)),
-                        ),
-                        if (isComputing)
-                          SizedBox(
-                            width: 14, height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2, color: pColor),
-                          )
-                        else if (isSelected)
-                          Icon(Icons.thermostat_rounded, color: pColor, size: 16)
-                        else
-                          Icon(PhosphorIconsRegular.cursor, color: _dimText, size: 14),
-                        const SizedBox(width: 6),
-                        Text('${(pConf * 100).toStringAsFixed(1)}%',
-                          style: TextStyle(
-                            fontFamily: 'Sora', fontSize: 13,
-                            fontWeight: FontWeight.bold, color: pColor)),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: pConf.clamp(0.0, 1.0),
-                        backgroundColor: _border,
-                        valueColor: AlwaysStoppedAnimation<Color>(pColor),
-                        minHeight: isSelected ? 7 : 5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
-
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
 
           // Log / Reset buttons
           Row(
@@ -1294,18 +1485,22 @@ class _EcoSortScreenState extends State<EcoSortScreen>
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  //  XAI Explanation Card
+  //  Local LIME Explanation Card
   // ─────────────────────────────────────────────────────────────────────────
   Widget _buildXaiCard(ThemeData theme) {
     final explanation = _buildXaiExplanation();
     final primary     = explanation['primary'];
+    final evidence    = explanation['evidence'];
     final comparative = explanation['comparative'];
     if (primary == null) return const SizedBox.shrink();
 
-    final top3      = _result!['top3'] as List<dynamic>;
-    final rank1     = top3[0];
-    final rank1Cat  = _getCategoryForLabel(rank1['label'] as String);
-    final accentCol = _colorFor(rank1Cat);
+    final rankedAll = _result!['rankedAll'] as List<dynamic>;
+    final selected = rankedAll.cast<Map<String, dynamic>>().firstWhere(
+      (e) => e['classIdx'] == _xaiClassIndex,
+      orElse: () => rankedAll[0] as Map<String, dynamic>,
+    );
+    final accentCol = _colorFor(selected['category'] as String);
+    final lime = _currentLime;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -1328,30 +1523,35 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                 child: Icon(PhosphorIconsRegular.brain, color: accentCol, size: 16),
               ),
               const SizedBox(width: 10),
-              Text('AI Reasoning',
-                style: TextStyle(
-                  fontFamily: 'Sora', fontSize: 14,
-                  fontWeight: FontWeight.bold, color: _white)),
-              const Spacer(),
+              Expanded(
+                child: Text(
+                  'Local LIME · #${selected['rank']} ${(selected['label'] as String).toUpperCase()}',
+                  style: TextStyle(
+                    fontFamily: 'Sora', fontSize: 13.5,
+                    fontWeight: FontWeight.bold, color: _white),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               if (_isComputingXai)
                 Row(
                   children: [
                     SizedBox(width: 12, height: 12,
                       child: CircularProgressIndicator(strokeWidth: 2, color: accentCol)),
                     const SizedBox(width: 5),
-                    Text('Computing…',
-                      style: TextStyle(fontFamily: 'DM Sans', fontSize: 10, color: _dimText)),
+                    Text('${(_xaiProgress * 100).round()}%',
+                      style: TextStyle(fontFamily: 'Sora', fontSize: 10, color: _dimText)),
                   ],
                 )
-              else
+              else if (lime != null)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: _green.withValues(alpha: 0.1),
+                    color: _green.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text('Occlusion XAI',
-                    style: TextStyle(fontFamily: 'DM Sans', fontSize: 10,
+                  child: Text('R² ${lime.rSquared.toStringAsFixed(2)}',
+                    style: TextStyle(fontFamily: 'Sora', fontSize: 10,
                       color: _green, fontWeight: FontWeight.bold)),
                 ),
             ],
@@ -1366,30 +1566,47 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                   ? Colors.white.withValues(alpha: 0.85)
                   : Colors.black87)),
 
-          if (!_isComputingXai && _heatmapBytes != null) ...[
-            const SizedBox(height: 10),
+          if (evidence != null) ...[
+            const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.all(11),
               decoration: BoxDecoration(
-                color: accentCol.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(10),
+                color: _green.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _green.withValues(alpha: 0.25)),
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.thermostat_rounded, color: accentCol, size: 14),
-                  const SizedBox(width: 6),
+                  Icon(Icons.analytics_outlined, color: _green, size: 15),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Heatmap shows regions the model focused on for '
-                      '${(_labels[_xaiClassIndex]).toUpperCase()}. '
-                      'Red/warm = high importance, blue/cool = low importance.',
-                      style: TextStyle(fontFamily: 'DM Sans', fontSize: 11.5,
-                        color: _dimText, height: 1.4)),
+                      evidence,
+                      style: TextStyle(
+                        fontFamily: 'DM Sans', fontSize: 11.5,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Colors.white.withValues(alpha: 0.82)
+                            : Colors.black87,
+                        height: 1.45,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
           ],
+
+          // Legend pill
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              _miniColorLegend(const Color(0xFF4CD980), 'Supports class (+β)'),
+              _miniColorLegend(const Color(0xFFFF5C5C), 'Opposes class (−β)'),
+            ],
+          ),
 
           // Comparative insight
           if (comparative != null) ...[
@@ -1414,75 +1631,423 @@ class _EcoSortScreenState extends State<EcoSortScreen>
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  //  All-Class Scores Card
-  // ─────────────────────────────────────────────────────────────────────────
-  Widget _buildAllScoresCard(ThemeData theme) {
-    if (_result?['allScores'] == null) return const SizedBox.shrink();
-    final allScores = _result!['allScores'] as List<dynamic>;
+  Widget _miniColorLegend(Color color, String text) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10, height: 10,
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+        ),
+        const SizedBox(width: 6),
+        Text(text, style: TextStyle(fontFamily: 'DM Sans', fontSize: 11, color: _dimText)),
+      ],
+    );
+  }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  //  Visual Feature Importance Card (LIME Superpixel Coefficients β)
+  // ─────────────────────────────────────────────────────────────────────────
+  Widget _buildFeatureImportanceCard(ThemeData theme) {
+    final lime = _currentLime;
     return Container(
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _card, borderRadius: BorderRadius.circular(24),
+        color: _card,
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: _border),
       ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-          childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-          leading: Icon(Icons.bar_chart_rounded, color: _dimText, size: 22),
-          title: Text('All Class Scores',
-            style: TextStyle(fontFamily: 'Sora', fontSize: 15,
-              fontWeight: FontWeight.bold, color: _white)),
-          subtitle: Text("Tap to see every category's confidence",
-            style: TextStyle(fontFamily: 'DM Sans', fontSize: 12, color: _dimText)),
-          iconColor: _dimText,
-          collapsedIconColor: _dimText,
-          children: [
-            Divider(height: 1, color: _border),
-            const SizedBox(height: 12),
-            ...allScores.map((entry) {
-              final idx = entry['index'] as int;
-              final lbl = entry['label'] as String;
-              final sc  = entry['score'] as double;
-              final cat = _getCategoryForLabel(lbl);
-              final col = _colorFor(cat);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    SizedBox(width: 24,
-                      child: Text('$idx',
-                        style: TextStyle(fontFamily: 'DM Sans', fontSize: 12, color: _dimText))),
-                    Expanded(flex: 3,
-                      child: Text(lbl,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 13, fontWeight: FontWeight.w600))),
-                    Expanded(flex: 4,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: LinearProgressIndicator(
-                          value: sc.clamp(0.0, 1.0),
-                          backgroundColor: _border,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            sc > 0.4 ? col : _dimText.withValues(alpha: 0.4)),
-                          minHeight: 6,
-                        ),
-                      )),
-                    const SizedBox(width: 10),
-                    SizedBox(width: 48,
-                      child: Text('${(sc * 100).toStringAsFixed(1)}%',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(fontFamily: 'Sora', fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: sc > 0.4 ? col : _dimText))),
-                  ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.align_horizontal_left_rounded, color: _green, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'LIME Feature Importance',
+                  style: TextStyle(
+                    fontFamily: 'Sora', fontSize: 14,
+                    fontWeight: FontWeight.bold, color: _white),
                 ),
+              ),
+              if (lime != null)
+                Text(
+                  '${lime.rankedFeatures.length} superpixels',
+                  style: TextStyle(fontFamily: 'DM Sans', fontSize: 11, color: _dimText),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Signed local linear weights (β) showing how each image region shifts this class probability.',
+            style: TextStyle(fontFamily: 'DM Sans', fontSize: 11.5, color: _dimText),
+          ),
+          const SizedBox(height: 14),
+          if (lime == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 16, height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: _green),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    _isComputingXai
+                        ? 'Fitting local LIME surrogate (${(_xaiProgress * 100).round()}%)…'
+                        : 'Waiting for LIME weights…',
+                    style: TextStyle(fontFamily: 'DM Sans', fontSize: 12.5, color: _dimText),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            Builder(builder: (context) {
+              final maxAbs = lime.rankedFeatures.fold<double>(
+                0.001,
+                (m, f) => math.max(m, f.weight.abs()),
+              );
+              return Column(
+                children: lime.rankedFeatures.take(10).map((f) {
+                  final sp = f.superpixel;
+                  final isPos = f.weight >= 0;
+                  final barColor = isPos
+                      ? const Color(0xFF4CD980)
+                      : const Color(0xFFFF5C5C);
+                  final frac = (f.weight.abs() / maxAbs).clamp(0.0, 1.0);
+                  final sign = isPos ? '+' : '';
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      children: [
+                        // Actual mean color swatch of this superpixel
+                        Container(
+                          width: 18, height: 18,
+                          decoration: BoxDecoration(
+                            color: Color.fromARGB(255, sp.meanR, sp.meanG, sp.meanB),
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: _border),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 96,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'R${sp.id + 1} · ${sp.regionLabel}',
+                                style: TextStyle(
+                                  fontFamily: 'DM Sans', fontSize: 11.5,
+                                  fontWeight: FontWeight.bold, color: _white),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                '${(sp.areaFraction * 100).toStringAsFixed(1)}% area',
+                                style: TextStyle(
+                                  fontFamily: 'DM Sans', fontSize: 10, color: _dimText),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Diverging center-zero bar
+                        Expanded(
+                          child: SizedBox(
+                            height: 12,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: !isPos
+                                        ? FractionallySizedBox(
+                                            widthFactor: frac,
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                color: barColor,
+                                                borderRadius: const BorderRadius.horizontal(
+                                                  left: Radius.circular(4),
+                                                ),
+                                              ),
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ),
+                                Container(width: 1.5, color: _border),
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: isPos
+                                        ? FractionallySizedBox(
+                                            widthFactor: frac,
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                color: barColor,
+                                                borderRadius: const BorderRadius.horizontal(
+                                                  right: Radius.circular(4),
+                                                ),
+                                              ),
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 52,
+                          child: Text(
+                            '$sign${f.weight.toStringAsFixed(3)}',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontFamily: 'Sora', fontSize: 11,
+                              fontWeight: FontWeight.bold, color: barColor),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
               );
             }),
           ],
+        ],
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  //  Grad-CAM Status / Activation Card (Honest dual-output detection)
+  // ─────────────────────────────────────────────────────────────────────────
+  Widget _buildGradCamCard(ThemeData theme) {
+    final gcam = _currentGradCam;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: _hasDualOutputModel
+              ? _green.withValues(alpha: 0.35)
+              : const Color(0xFFEDD34E).withValues(alpha: 0.45),
         ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.layers_rounded,
+                color: _hasDualOutputModel ? _green : const Color(0xFFE6C200),
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Grad-CAM Class Activation',
+                  style: TextStyle(
+                    fontFamily: 'Sora', fontSize: 14,
+                    fontWeight: FontWeight.bold, color: _white),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (_hasDualOutputModel ? _green : const Color(0xFFEDD34E))
+                      .withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  _hasDualOutputModel ? 'Active' : 'Export Required',
+                  style: TextStyle(
+                    fontFamily: 'Sora', fontSize: 10, fontWeight: FontWeight.bold,
+                    color: _hasDualOutputModel ? _green : const Color(0xFF8A760E),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_hasDualOutputModel && gcam != null) ...[
+            Text(
+              'Real Grad-CAM computed from MobileNetV2 out_relu (${gcam.gridH}×${gcam.gridW} spatial map). '
+              'Peak activation hotspot: ${gcam.hotspotLabel} (raw max ${gcam.maxRawActivation.toStringAsFixed(2)}). '
+              'Switch the overlay selector above to "Grad-CAM" to view it on the photo.',
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 12.5, height: 1.5),
+            ),
+          ] else ...[
+            Text(
+              'True Grad-CAM requires convolutional feature maps (out_relu [7×7×1280]) and class weights. '
+              'Your current assets/model/ecosort_model.tflite only exports [1×10] softmax scores, so EcoKita refuses to fake Grad-CAM.\n'
+              'To activate live Grad-CAM alongside Local LIME, run:\n'
+              'python scratch/train_and_export_xai.py --data <dataset_dir>\n'
+              'and declare ecosort_xai.tflite + class_weights.json in pubspec.yaml.',
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.5),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  //  All 10 CNN Predictions (Interactive — Tap ANY class to explain with LIME)
+  // ─────────────────────────────────────────────────────────────────────────
+  Widget _buildAllScoresCard(ThemeData theme) {
+    if (_result?['rankedAll'] == null) return const SizedBox.shrink();
+    final rankedAll = _result!['rankedAll'] as List<dynamic>;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bar_chart_rounded, color: _green, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'All 10 CNN Predictions',
+                  style: TextStyle(
+                    fontFamily: 'Sora', fontSize: 15,
+                    fontWeight: FontWeight.bold, color: _white),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _green.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Tap any class',
+                  style: TextStyle(
+                    fontFamily: 'DM Sans', fontSize: 10,
+                    fontWeight: FontWeight.bold, color: _green),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Ranked #1–#10. Tap any class to generate its local LIME overlay, feature importance, and full explanation.',
+            style: TextStyle(fontFamily: 'DM Sans', fontSize: 11.5, color: _dimText),
+          ),
+          const SizedBox(height: 14),
+          ...rankedAll.map((entry) {
+            final rank = entry['rank'] as int;
+            final classIdx = entry['classIdx'] as int;
+            final lbl = entry['label'] as String;
+            final sc = entry['confidence'] as double;
+            final cat = entry['category'] as String;
+            final col = _colorFor(cat);
+            final isSelected = classIdx == _xaiClassIndex;
+
+            return GestureDetector(
+              onTap: () => _selectXaiClass(classIdx),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? col.withValues(alpha: 0.1)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isSelected ? col.withValues(alpha: 0.55) : _border.withValues(alpha: 0.5),
+                    width: isSelected ? 1.5 : 1,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 22, height: 22,
+                          decoration: BoxDecoration(
+                            color: isSelected || rank == 1
+                                ? col
+                                : col.withValues(alpha: 0.15),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Text(
+                              '$rank',
+                              style: TextStyle(
+                                fontSize: 10, fontWeight: FontWeight.bold,
+                                color: isSelected || rank == 1 ? Colors.white : col),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            '${lbl[0].toUpperCase()}${lbl.substring(1)}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: col.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            cat,
+                            style: TextStyle(
+                              fontFamily: 'DM Sans', fontSize: 9.5,
+                              fontWeight: FontWeight.bold, color: col),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 50,
+                          child: Text(
+                            '${(sc * 100).toStringAsFixed(1)}%',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontFamily: 'Sora', fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: isSelected || sc > 0.15 ? col : _dimText),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: sc.clamp(0.0, 1.0),
+                        backgroundColor: _border,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          isSelected || sc > 0.05 ? col : _dimText.withValues(alpha: 0.4)),
+                        minHeight: isSelected ? 7 : 5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
       ),
     );
   }

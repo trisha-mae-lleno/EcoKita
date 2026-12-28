@@ -35,13 +35,25 @@ class _HomeScreenState extends State<HomeScreen> {
           final cat = item['category'] as String;
           if (cat == 'Recyclable') {
             recyclable++;
-          } else if (cat == 'Organic')
+          } else if (cat == 'Organic') {
             organic++;
-          else if (cat == 'Hazardous')
+          } else if (cat == 'Hazardous') {
             hazardous++;
-          else if (cat == 'Landfill')
+          } else if (cat == 'Landfill') {
             landfill++;
+          }
         }
+
+        // Determine dominant category dynamically
+        final catCounts = {
+          'Recyclable': recyclable,
+          'Organic': organic,
+          'Hazardous': hazardous,
+          'Landfill': landfill,
+        };
+        final dominantEntry = catCounts.entries.reduce(
+          (a, b) => a.value >= b.value ? a : b,
+        );
 
         // Defaults if no scans yet
         int recFlex = total > 0 ? ((recyclable / total) * 100).round() : 50;
@@ -258,6 +270,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: 'TANIM',
                       description:
                           'Tree Planting Association based in Davao. Plant 1 tree for every 100 points donated.',
+                      fullDetails:
+                          'TANIM partners with upland barangays in Davao to restore native forest cover. Every 100 EcoPoints sponsors 1 native tree sapling planted, geotagged, and maintained for a year.',
+                      partner: 'TANIM Association Davao',
+                      location: 'Marilog District, Davao City',
+                      pointsCost: 100,
+                      impactLabel: 'Plants 1 native tree sapling',
                       iconEmoji: '🌳',
                     ),
                     SizedBox(width: 16),
@@ -266,6 +284,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: 'Baybayin Coastal',
                       description:
                           'Beach cleanup drive, Davao Gulf. 50 pts = 1 cleanup kit sponsored.',
+                      fullDetails:
+                          'Baybayin Coastal organizes monthly shoreline cleanups along the Davao Gulf to keep plastics out of marine habitats. Sponsoring a kit provides gloves, tongs, and sorting sacks for volunteers.',
+                      partner: 'Baybayin Coastal Volunteers',
+                      location: 'Times Beach & Davao Gulf',
+                      pointsCost: 50,
+                      impactLabel: 'Sponsors 1 volunteer cleanup kit',
                       iconEmoji: '🌊',
                     ),
                     SizedBox(width: 16),
@@ -274,6 +298,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: 'GreenClassroom PH',
                       description:
                           'Donate school supplies made from recycled materials. 200 pts = 1 kit.',
+                      fullDetails:
+                          'GreenClassroom PH upcycles clean plastics and paper into durable notebooks, rulers, and eco-desk kits distributed to public elementary schools across Mindanao.',
+                      partner: 'GreenClassroom PH',
+                      location: 'Davao City Public Schools',
+                      pointsCost: 200,
+                      impactLabel: 'Provides 1 upcycled school kit',
                       iconEmoji: '🎒',
                     ),
                     SizedBox(width: 16),
@@ -282,6 +312,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: 'Urban Harvest Davao',
                       description:
                           'Community composting program. 75 pts = 1 compost bin seeding.',
+                      fullDetails:
+                          'Urban Harvest Davao turns neighborhood kitchen scraps into nutrient-rich compost for community vegetable gardens. Your points help seed a barangay compost bin with starter culture.',
+                      partner: 'Urban Harvest Collective',
+                      location: 'Talomo & Buhangin Barangays',
+                      pointsCost: 75,
+                      impactLabel: 'Seeds 1 community compost bin',
                       iconEmoji: '🌱',
                     ),
                   ],
@@ -466,8 +502,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           child: Text(
                             total > 0
-                                ? 'Dynamic Segregation insight: Recyclable materials compose the highest ratio of your logged refuse.'
-                                : 'Co-Disposal insight: Plastic and Cardboard packaging show an 84% correlation this week.',
+                                ? 'Dynamic Segregation insight: ${dominantEntry.key} waste makes up the highest share (${((dominantEntry.value / total) * 100).round()}%) of your logged items.'
+                                : 'Start scanning waste items with EcoSort to see personalized household segregation insights.',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: isDark
                                   ? const Color(0xFF7A7A9A)
@@ -598,14 +634,226 @@ class _InitiativeCard extends StatelessWidget {
   final String imagePath;
   final String title;
   final String description;
+  final String fullDetails;
+  final String partner;
+  final String location;
+  final int pointsCost;
+  final String impactLabel;
   final String iconEmoji;
 
   const _InitiativeCard({
     required this.imagePath,
     required this.title,
     required this.description,
+    required this.fullDetails,
+    required this.partner,
+    required this.location,
+    required this.pointsCost,
+    required this.impactLabel,
     required this.iconEmoji,
   });
+
+  void _showInitiativeSheet(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryColor = theme.colorScheme.primary;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return ListenableBuilder(
+          listenable: DatabaseService.instance,
+          builder: (context, _) {
+            final db = DatabaseService.instance;
+            final canAfford = db.ecoPoints >= pointsCost;
+
+            return Container(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: 180,
+                    width: double.infinity,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(imagePath, fit: BoxFit.cover),
+                        Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.1),
+                                Colors.black.withValues(alpha: 0.75),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 12,
+                          right: 12,
+                          child: IconButton(
+                            onPressed: () => Navigator.pop(sheetContext),
+                            icon: const Icon(Icons.close, color: Colors.white),
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.black.withValues(alpha: 0.4),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 20,
+                          bottom: 16,
+                          right: 20,
+                          child: Row(
+                            children: [
+                              Text(iconEmoji, style: const TextStyle(fontSize: 28)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  title,
+                                  style: theme.textTheme.headlineSmall?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(PhosphorIconsRegular.handshake, size: 16, color: primaryColor),
+                            const SizedBox(width: 6),
+                            Text(
+                              partner,
+                              style: TextStyle(
+                                fontFamily: 'DM Sans',
+                                fontWeight: FontWeight.bold,
+                                color: primaryColor,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(PhosphorIconsRegular.mapPin, size: 16, color: Colors.grey),
+                            const SizedBox(width: 6),
+                            Text(
+                              location,
+                              style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          fullDetails,
+                          style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: primaryColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(PhosphorIconsRegular.leaf, color: primaryColor, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  '$impactLabel  •  $pointsCost EcoPoints',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: canAfford
+                                ? () async {
+                                    final ok = await db.redeemPoints(
+                                      title: '$title Sponsorship',
+                                      partner: partner,
+                                      cost: pointsCost,
+                                      category: 'Donation',
+                                    );
+                                    if (!context.mounted) return;
+                                    Navigator.pop(sheetContext);
+                                    if (ok) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Thank you! Donated $pointsCost EcoPoints to $title.',
+                                          ),
+                                          backgroundColor: primaryColor,
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                : null,
+                            icon: Icon(
+                              canAfford ? PhosphorIconsRegular.heart : PhosphorIconsRegular.lock,
+                              size: 18,
+                            ),
+                            label: Text(
+                              canAfford
+                                  ? 'Sponsor with $pointsCost EcoPoints'
+                                  : 'Need ${pointsCost - db.ecoPoints} more EcoPoints (You have ${db.ecoPoints})',
+                              style: const TextStyle(
+                                fontFamily: 'Sora',
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primaryColor,
+                              foregroundColor: isDark ? Colors.black : Colors.white,
+                              disabledBackgroundColor: Colors.grey.withValues(alpha: 0.2),
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              elevation: 0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -672,7 +920,7 @@ class _InitiativeCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () {},
+              onPressed: () => _showInitiativeSheet(context),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFEDD34E),
                 foregroundColor: const Color(0xFF1A1A1A),

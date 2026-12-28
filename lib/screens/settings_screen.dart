@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../theme/theme_manager.dart';
+import '../services/database_service.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -122,14 +123,24 @@ class SettingsScreen extends StatelessWidget {
                         : const Color(0xFFE8EDE0),
                   ),
                 ),
-                child: Column(
-                  children: [
-                    _buildInfoRow(theme, 'Version', '1.0.0'),
-                    const Divider(height: 24, color: Color(0xFFE8EDE0)),
-                    _buildInfoRow(theme, 'Developer', 'Team EcoKita'),
-                    const Divider(height: 24, color: Color(0xFFE8EDE0)),
-                    _buildInfoRow(theme, 'Database', 'Supabase Sync Active'),
-                  ],
+                child: ListenableBuilder(
+                  listenable: DatabaseService.instance,
+                  builder: (context, _) {
+                    final isCloudSynced = DatabaseService.instance.currentUserId != null;
+                    return Column(
+                      children: [
+                        _buildInfoRow(theme, 'Version', '1.0.5'),
+                        const Divider(height: 24, color: Color(0xFFE8EDE0)),
+                        _buildInfoRow(theme, 'Developer', 'Team EcoKita'),
+                        const Divider(height: 24, color: Color(0xFFE8EDE0)),
+                        _buildInfoRow(
+                          theme,
+                          'Database',
+                          isCloudSynced ? 'Supabase Sync Active' : 'Demo / Offline Mode',
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
