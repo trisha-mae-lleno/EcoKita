@@ -45,6 +45,7 @@ dependencies:
   tflite_flutter: ^0.12.1
   image: ^4.2.0
 
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

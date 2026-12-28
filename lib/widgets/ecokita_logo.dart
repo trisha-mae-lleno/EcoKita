@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EcoKitaLogo extends StatelessWidget {
   final double size;
@@ -24,8 +24,8 @@ class EcoKitaLogo extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: isDark
-                ? const Color(0xFF6FCF97).withOpacity(0.18)
-                : const Color(0xFF4A6F28).withOpacity(0.12),
+                ? const Color(0xFF6FCF97).withValues(alpha: 0.18)
+                : const Color(0xFF4A6F28).withValues(alpha: 0.12),
             blurRadius: size * 0.15,
             offset: Offset(0, size * 0.05),
           ),

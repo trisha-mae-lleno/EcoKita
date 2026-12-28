@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
 import 'inbox_screen.dart';
@@ -924,7 +924,7 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                   boxShadow: [
                     BoxShadow(
                       color: isDark
-                          ? Colors.black.withOpacity(0.3)
+                          ? Colors.black.withValues(alpha: 0.3)
                           : const Color(0x1F728A4E),
                       blurRadius: 20,
                       offset: const Offset(0, 4),
@@ -1101,7 +1101,7 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                             boxShadow: [
                               BoxShadow(
                                 color: isDark
-                                    ? Colors.black.withOpacity(0.3)
+                                    ? Colors.black.withValues(alpha: 0.3)
                                     : const Color(0x1F728A4E),
                                 blurRadius: 20,
                                 offset: const Offset(0, 4),

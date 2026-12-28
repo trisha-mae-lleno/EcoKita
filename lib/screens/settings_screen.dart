@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../theme/theme_manager.dart';
 import '../services/database_service.dart';
@@ -51,7 +51,7 @@ class SettingsScreen extends StatelessWidget {
                   boxShadow: [
                     BoxShadow(
                       color: isDark
-                          ? Colors.black.withOpacity(0.2)
+                          ? Colors.black.withValues(alpha: 0.2)
                           : const Color(0x0A000000),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
@@ -68,8 +68,8 @@ class SettingsScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: isDark
-                              ? const Color(0xFF6FCF97).withOpacity(0.1)
-                              : const Color(0xFF4A6F28).withOpacity(0.1),
+                              ? const Color(0xFF6FCF97).withValues(alpha: 0.1)
+                              : const Color(0xFF4A6F28).withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(

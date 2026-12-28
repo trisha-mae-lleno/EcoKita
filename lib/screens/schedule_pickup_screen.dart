@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
 import '../services/locations_data.dart';
@@ -124,8 +124,8 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                 height: 64,
                 decoration: BoxDecoration(
                   color: isDark
-                      ? const Color(0xFF6FCF97).withOpacity(0.1)
-                      : const Color(0xFF4A6F28).withOpacity(0.1),
+                      ? const Color(0xFF6FCF97).withValues(alpha: 0.1)
+                      : const Color(0xFF4A6F28).withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -232,7 +232,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF1E2620) : const Color(0xFFF4F7F1),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: primaryColor.withOpacity(0.2)),
+                        border: Border.all(color: primaryColor.withValues(alpha: 0.2)),
                       ),
                       child: Row(
                         children: [
@@ -330,7 +330,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2D6A4F).withOpacity(0.15),
+                              color: const Color(0xFF2D6A4F).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(100),
                             ),
                             child: Row(
@@ -387,9 +387,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEDD34E).withOpacity(0.08),
+                          color: const Color(0xFFEDD34E).withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFEDD34E).withOpacity(0.4)),
+                          border: Border.all(color: const Color(0xFFEDD34E).withValues(alpha: 0.4)),
                         ),
                         child: Row(
                           children: const [

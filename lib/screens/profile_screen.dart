@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
 import '../services/locations_data.dart';
@@ -46,7 +46,7 @@ class ProfileScreen extends StatelessWidget {
                           boxShadow: [
                             BoxShadow(
                               color: isDark
-                                  ? Colors.black.withOpacity(0.3)
+                                  ? Colors.black.withValues(alpha: 0.3)
                                   : const Color(0x1A728A4E),
                               blurRadius: 20,
                               offset: const Offset(0, 4),
@@ -103,7 +103,7 @@ class ProfileScreen extends StatelessWidget {
                       boxShadow: [
                         BoxShadow(
                           color: isDark
-                              ? Colors.black.withOpacity(0.3)
+                              ? Colors.black.withValues(alpha: 0.3)
                               : const Color(0x33728A4E),
                           blurRadius: 20,
                           offset: const Offset(0, 8),
@@ -139,7 +139,7 @@ class ProfileScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.15),
+                            color: Colors.white.withValues(alpha: 0.15),
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
@@ -238,7 +238,7 @@ class ProfileScreen extends StatelessWidget {
                       },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.red,
-                        side: BorderSide(color: Colors.red.withOpacity(0.5)),
+                        side: BorderSide(color: Colors.red.withValues(alpha: 0.5)),
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -1041,7 +1041,7 @@ class _ImpactStatCard extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: isDark
-                ? Colors.black.withOpacity(0.2)
+                ? Colors.black.withValues(alpha: 0.2)
                 : const Color(0x0A000000),
             blurRadius: 10,
             offset: const Offset(0, 4),
@@ -1055,8 +1055,8 @@ class _ImpactStatCard extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: isDark
-                  ? const Color(0xFF6FCF97).withOpacity(0.1)
-                  : const Color(0xFF4A6F28).withOpacity(0.1),
+                  ? const Color(0xFF6FCF97).withValues(alpha: 0.1)
+                  : const Color(0xFF4A6F28).withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(

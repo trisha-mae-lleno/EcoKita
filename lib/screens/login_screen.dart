@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'signup_screen.dart';
 import 'main_layout.dart';
 import '../widgets/ecokita_logo.dart';
@@ -333,8 +333,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: OutlinedButton.styleFrom(
                     side: BorderSide(
                       color: isDark
-                          ? const Color(0xFF6FCF97).withOpacity(0.5)
-                          : const Color(0xFF4A6F28).withOpacity(0.5),
+                          ? const Color(0xFF6FCF97).withValues(alpha: 0.5)
+                          : const Color(0xFF4A6F28).withValues(alpha: 0.5),
                     ),
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(

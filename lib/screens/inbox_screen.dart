@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
 import 'hauler_directory_screen.dart';
@@ -201,8 +201,8 @@ class _InboxScreenState extends State<InboxScreen> {
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: isDark
-                    ? const Color(0xFF6FCF97).withOpacity(0.1)
-                    : const Color(0xFF4A6F28).withOpacity(0.1),
+                    ? const Color(0xFF6FCF97).withValues(alpha: 0.1)
+                    : const Color(0xFF4A6F28).withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(

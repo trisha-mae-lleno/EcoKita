@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'schedule_pickup_screen.dart';
 import '../widgets/ecokita_logo.dart';
@@ -157,7 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   boxShadow: [
                     BoxShadow(
                       color: isDark
-                          ? Colors.black.withOpacity(0.3)
+                          ? Colors.black.withValues(alpha: 0.3)
                           : const Color(0x1F728A4E),
                       blurRadius: 20,
                       offset: const Offset(0, 6),
@@ -185,7 +185,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ? 'You have logged $total waste items! 🌟'
                                 : 'Start classifying waste and earn points! 🌱',
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.8),
+                              color: Colors.white.withValues(alpha: 0.8),
                               fontSize: 15,
                               fontFamily: 'DM Sans',
                             ),
@@ -197,7 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       width: 52,
                       height: 52,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
+                        color: Colors.white.withValues(alpha: 0.2),
                         shape: BoxShape.circle,
                       ),
                       child: const Center(
@@ -367,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   boxShadow: [
                     BoxShadow(
                       color: isDark
-                          ? Colors.black.withOpacity(0.2)
+                          ? Colors.black.withValues(alpha: 0.2)
                           : const Color(0x1F728A4E),
                       blurRadius: 20,
                       offset: const Offset(0, 4),
@@ -383,8 +383,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
                             color: isDark
-                                ? const Color(0xFF6FCF97).withOpacity(0.1)
-                                : const Color(0xFF4A6F28).withOpacity(0.1),
+                                ? const Color(0xFF6FCF97).withValues(alpha: 0.1)
+                                : const Color(0xFF4A6F28).withValues(alpha: 0.1),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
@@ -579,7 +579,7 @@ class _QuickActionCard extends StatelessWidget {
           boxShadow: [
             BoxShadow(
               color: isDark
-                  ? Colors.black.withOpacity(0.2)
+                  ? Colors.black.withValues(alpha: 0.2)
                   : const Color(0x1F728A4E),
               blurRadius: 20,
               offset: const Offset(0, 4),
@@ -593,8 +593,8 @@ class _QuickActionCard extends StatelessWidget {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: isDark
-                    ? const Color(0xFF6FCF97).withOpacity(0.1)
-                    : const Color(0xFF4A6F28).withOpacity(0.1),
+                    ? const Color(0xFF6FCF97).withValues(alpha: 0.1)
+                    : const Color(0xFF4A6F28).withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -880,7 +880,7 @@ class _InitiativeCard extends StatelessWidget {
             end: Alignment.bottomCenter,
             colors: [
               Colors.transparent,
-              const Color(0xFF1A1A1A).withOpacity(0.85),
+              const Color(0xFF1A1A1A).withValues(alpha: 0.85),
             ],
             stops: const [0.3, 1.0],
           ),
@@ -893,7 +893,7 @@ class _InitiativeCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
                 shape: BoxShape.circle,
               ),
               child: Text(iconEmoji, style: const TextStyle(fontSize: 16)),

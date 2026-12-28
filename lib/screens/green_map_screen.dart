@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -276,7 +276,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withOpacity(0.1),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
@@ -308,7 +308,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                               decoration: BoxDecoration(
                                 color: _getStatusColor(
                                   location['status'],
-                                ).withOpacity(0.15),
+                                ).withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
@@ -472,7 +472,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                 tileBuilder: (context, tileWidget, tile) {
                   return ColorFiltered(
                     colorFilter: ColorFilter.mode(
-                      primaryColor.withOpacity(isDark ? 0.4 : 0.25),
+                      primaryColor.withValues(alpha: isDark ? 0.4 : 0.25),
                       BlendMode.srcATop,
                     ),
                     child: tileWidget,
@@ -534,7 +534,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                       boxShadow: [
                         BoxShadow(
                           color: isDark
-                              ? Colors.black.withOpacity(0.3)
+                              ? Colors.black.withValues(alpha: 0.3)
                               : const Color(0x1A728A4E),
                           blurRadius: 20,
                           offset: const Offset(0, 4),
@@ -613,7 +613,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                               boxShadow: isSelected
                                   ? [
                                       BoxShadow(
-                                        color: primaryColor.withOpacity(0.25),
+                                        color: primaryColor.withValues(alpha: 0.25),
                                         blurRadius: 10,
                                         offset: const Offset(0, 4),
                                       ),
@@ -708,7 +708,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                         boxShadow: [
                           BoxShadow(
                             color: isDark
-                                ? Colors.black.withOpacity(0.3)
+                                ? Colors.black.withValues(alpha: 0.3)
                                 : const Color(0x1A728A4E),
                             blurRadius: 16,
                             offset: const Offset(0, 4),
@@ -724,7 +724,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                                 width: 44,
                                 height: 44,
                                 decoration: BoxDecoration(
-                                  color: primaryColor.withOpacity(0.15),
+                                  color: primaryColor.withValues(alpha: 0.15),
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
@@ -780,7 +780,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                                 decoration: BoxDecoration(
                                   color: _getStatusColor(
                                     loc['status'],
-                                  ).withOpacity(0.15),
+                                  ).withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
