@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../theme/theme_manager.dart';
 import '../services/database_service.dart';
 
@@ -17,7 +16,7 @@ class SettingsScreen extends StatelessWidget {
         title: const Text('Settings'),
         leading: IconButton(
           icon: Icon(
-            PhosphorIconsRegular.caretLeft,
+            Icons.chevron_left_rounded,
             color: isDark ? const Color(0xFFEFEFF5) : const Color(0xFF1A1A1A),
           ),
           onPressed: () => Navigator.of(context).pop(),
@@ -74,8 +73,8 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         child: Icon(
                           isDarkModeEnabled
-                              ? PhosphorIconsRegular.moon
-                              : PhosphorIconsRegular.sun,
+                              ? Icons.dark_mode_outlined
+                              : Icons.light_mode_outlined,
                           color: isDark
                               ? const Color(0xFF6FCF97)
                               : const Color(0xFF4A6F28),

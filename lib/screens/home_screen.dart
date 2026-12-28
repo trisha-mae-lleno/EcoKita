@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'schedule_pickup_screen.dart';
 import '../widgets/ecokita_logo.dart';
 import '../services/database_service.dart';
@@ -120,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Row(
                         children: [
                           const Icon(
-                            PhosphorIconsRegular.leaf,
+                            Icons.eco_outlined,
                             size: 16,
                             color: Color(0xFF1A1A1A),
                           ),
@@ -224,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: _QuickActionCard(
                       title: 'Pickup',
                       subtitle: 'Get your garbage\npicked up',
-                      icon: PhosphorIconsRegular.truck,
+                      icon: Icons.local_shipping_outlined,
                       onTap: () {
                         Navigator.push(
                           context,
@@ -240,7 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: _QuickActionCard(
                       title: 'Haulers',
                       subtitle: 'Be a hauler or\ncontact one',
-                      icon: PhosphorIconsRegular.handshake,
+                      icon: Icons.handshake_outlined,
                       onTap: () {
                         widget.onSwitchTab?.call(3);
                       },
@@ -388,7 +387,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
-                            PhosphorIconsRegular.chartBar,
+                            Icons.bar_chart_rounded,
                             color: isDark
                                 ? const Color(0xFF6FCF97)
                                 : const Color(0xFF4A6F28),
@@ -494,7 +493,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Row(
                       children: [
                         const Icon(
-                          PhosphorIconsRegular.lightbulb,
+                          Icons.lightbulb_outline_rounded,
                           color: Color(0xFF8A760E),
                           size: 20,
                         ),
@@ -739,7 +738,7 @@ class _InitiativeCard extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            Icon(PhosphorIconsRegular.handshake, size: 16, color: primaryColor),
+                            Icon(Icons.handshake_outlined, size: 16, color: primaryColor),
                             const SizedBox(width: 6),
                             Text(
                               partner,
@@ -755,7 +754,7 @@ class _InitiativeCard extends StatelessWidget {
                         const SizedBox(height: 6),
                         Row(
                           children: [
-                            Icon(PhosphorIconsRegular.mapPin, size: 16, color: Colors.grey),
+                            Icon(Icons.location_on_outlined, size: 16, color: Colors.grey),
                             const SizedBox(width: 6),
                             Text(
                               location,
@@ -777,7 +776,7 @@ class _InitiativeCard extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              Icon(PhosphorIconsRegular.leaf, color: primaryColor, size: 20),
+                              Icon(Icons.eco_outlined, color: primaryColor, size: 20),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
@@ -819,7 +818,7 @@ class _InitiativeCard extends StatelessWidget {
                                   }
                                 : null,
                             icon: Icon(
-                              canAfford ? PhosphorIconsRegular.heart : PhosphorIconsRegular.lock,
+                              canAfford ? Icons.favorite_border_rounded : Icons.lock_outline_rounded,
                               size: 18,
                             ),
                             label: Text(
@@ -945,7 +944,7 @@ class _InitiativeCard extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: 6),
-                  Icon(PhosphorIconsRegular.arrowRight, size: 16),
+                  Icon(Icons.arrow_forward_rounded, size: 16),
                 ],
               ),
             ),

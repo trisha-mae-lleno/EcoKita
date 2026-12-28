@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'home_screen.dart';
 import 'green_map_screen.dart';
 import 'ecosort_screen.dart';
@@ -54,11 +53,11 @@ class _MainLayoutState extends State<MainLayout> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _buildNavItem(0, 'Home', PhosphorIcons.house()),
-            _buildNavItem(1, 'Map', PhosphorIcons.mapTrifold()),
+            _buildNavItem(0, 'Home', Icons.home_outlined),
+            _buildNavItem(1, 'Map', Icons.map_outlined),
             _buildCenterFab(),
-            _buildNavItem(3, 'Haulers', PhosphorIcons.users()),
-            _buildNavItem(4, 'Profile', PhosphorIcons.user()),
+            _buildNavItem(3, 'Haulers', Icons.groups_outlined),
+            _buildNavItem(4, 'Profile', Icons.person_outline_rounded),
           ],
         ),
       ),

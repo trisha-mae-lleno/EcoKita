@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/database_service.dart';
 
@@ -281,8 +280,8 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                     ),
                     child: Icon(
                       location['category'] == 'Haulers'
-                          ? PhosphorIconsRegular.users
-                          : PhosphorIconsRegular.leaf,
+                          ? Icons.groups_outlined
+                          : Icons.eco_outlined,
                       color: theme.colorScheme.primary,
                     ),
                   ),
@@ -343,7 +342,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
-                    PhosphorIconsRegular.mapPin,
+                    Icons.location_on_outlined,
                     color: theme.colorScheme.onSurface,
                     size: 20,
                   ),
@@ -361,7 +360,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
-                    PhosphorIconsRegular.warningCircle,
+                    Icons.error_outline_rounded,
                     color: theme.colorScheme.onSurface,
                     size: 20,
                   ),
@@ -393,7 +392,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
-                    PhosphorIconsRegular.info,
+                    Icons.info_outline_rounded,
                     color: theme.colorScheme.onSurface,
                     size: 20,
                   ),
@@ -505,8 +504,8 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                         ),
                         child: Icon(
                           loc['category'] == 'Haulers'
-                              ? PhosphorIconsRegular.users
-                              : PhosphorIconsRegular.leaf,
+                              ? Icons.groups_outlined
+                              : Icons.eco_outlined,
                           color: isDark ? Colors.black : Colors.white,
                           size: 22,
                         ),
@@ -553,7 +552,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                           fontFamily: 'DM Sans',
                         ),
                         prefixIcon: Icon(
-                          PhosphorIconsRegular.magnifyingGlass,
+                          Icons.search_rounded,
                           color: theme.colorScheme.onSurface,
                         ),
                         suffixIcon: Row(
@@ -569,7 +568,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                               ),
                             IconButton(
                               icon: Icon(
-                                PhosphorIconsRegular.slidersHorizontal,
+                                Icons.tune_rounded,
                                 color: _selectedStatus == 'All' ? primaryColor : const Color(0xFFEDD34E),
                               ),
                               onPressed: _showFilterSheet,
@@ -660,7 +659,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(PhosphorIconsRegular.mapPin, color: primaryColor, size: 22),
+                            Icon(Icons.location_on_outlined, color: primaryColor, size: 22),
                             const SizedBox(width: 12),
                             Text(
                               'No matching locations found',
@@ -729,8 +728,8 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                                 ),
                                 child: Icon(
                                   loc['category'] == 'Haulers'
-                                      ? PhosphorIconsRegular.users
-                                      : PhosphorIconsRegular.leaf,
+                                      ? Icons.groups_outlined
+                                      : Icons.eco_outlined,
                                   color: primaryColor,
                                   size: 22,
                                 ),
@@ -794,7 +793,7 @@ class _GreenMapScreenState extends State<GreenMapScreen> {
                                 ),
                               ),
                               Icon(
-                                PhosphorIconsRegular.caretRight,
+                                Icons.chevron_right_rounded,
                                 size: 18,
                                 color: theme.colorScheme.onSurface,
                               ),

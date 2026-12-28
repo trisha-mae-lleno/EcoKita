@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
 import '../services/locations_data.dart';
 import 'settings_screen.dart';
@@ -143,7 +142,7 @@ class ProfileScreen extends StatelessWidget {
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
-                            PhosphorIconsRegular.leaf,
+                            Icons.eco_outlined,
                             color: Color(0xFFEDD34E),
                             size: 36,
                           ),
@@ -156,7 +155,7 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       Expanded(
                         child: _ImpactStatCard(
-                          icon: PhosphorIconsRegular.scales,
+                          icon: Icons.scale_outlined,
                           value: '${db.scansCount}',
                           label: 'Items Logged',
                         ),
@@ -164,7 +163,7 @@ class ProfileScreen extends StatelessWidget {
                       const SizedBox(width: 16),
                       Expanded(
                         child: _ImpactStatCard(
-                          icon: PhosphorIconsRegular.truck,
+                          icon: Icons.local_shipping_outlined,
                           value: '${db.pickupsCount}',
                           label: 'Pickups Done',
                         ),
@@ -182,13 +181,13 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   _ListTileItem(
-                    icon: PhosphorIconsRegular.user,
+                    icon: Icons.person_outline_rounded,
                     title: 'Personal Information',
                     subtitle: 'Update your details and address',
                     onTap: () => _showEditProfileSheet(context),
                   ),
                   _ListTileItem(
-                    icon: PhosphorIconsRegular.gear,
+                    icon: Icons.settings_outlined,
                     title: 'App Settings',
                     subtitle: 'Manage theme & appearance',
                     onTap: () {
@@ -209,13 +208,13 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   _ListTileItem(
-                    icon: PhosphorIconsRegular.clockCounterClockwise,
+                    icon: Icons.history_rounded,
                     title: 'Pickup History',
                     subtitle: 'View past barangay and hauler pickups',
                     onTap: () => _showPickupHistorySheet(context),
                   ),
                   _ListTileItem(
-                    icon: PhosphorIconsRegular.gift,
+                    icon: Icons.card_giftcard_outlined,
                     title: 'Rewards & Vouchers',
                     subtitle: 'Redeem your EcoPoints',
                     onTap: () => _showRewardsSheet(context),
@@ -324,7 +323,7 @@ class ProfileScreen extends StatelessWidget {
                                 ),
                               );
                             },
-                            icon: Icon(PhosphorIconsRegular.calendar, size: 16, color: primaryColor),
+                            icon: Icon(Icons.calendar_today_outlined, size: 16, color: primaryColor),
                             label: Text(
                               'Schedule',
                               style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold),
@@ -344,7 +343,7 @@ class ProfileScreen extends StatelessWidget {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(
-                                      PhosphorIconsRegular.truck,
+                                      Icons.local_shipping_outlined,
                                       size: 48,
                                       color: isDark ? const Color(0xFF8A9A86) : Colors.grey,
                                     ),
@@ -390,7 +389,7 @@ class ProfileScreen extends StatelessWidget {
                                             shape: BoxShape.circle,
                                           ),
                                           child: Icon(
-                                            PhosphorIconsRegular.truck,
+                                            Icons.local_shipping_outlined,
                                             color: primaryColor,
                                             size: 20,
                                           ),
@@ -667,7 +666,7 @@ class ProfileScreen extends StatelessWidget {
                                     ),
                                     child: Row(
                                       children: [
-                                        Icon(PhosphorIconsRegular.checkCircle, color: primaryColor),
+                                        Icon(Icons.check_circle_outline_rounded, color: primaryColor),
                                         const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
@@ -1141,7 +1140,7 @@ class _ListTileItem extends StatelessWidget {
           ),
         ),
         trailing: Icon(
-          PhosphorIconsRegular.caretRight,
+          Icons.chevron_right_rounded,
           color: isDark ? const Color(0xFFEFEFF5) : const Color(0xFF1A1A1A),
           size: 16,
         ),

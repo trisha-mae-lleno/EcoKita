@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
 import 'inbox_screen.dart';
 
@@ -884,7 +883,7 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                             border: Border.all(color: borderColor),
                           ),
                           child: Icon(
-                            PhosphorIconsRegular.chatsTeardrop,
+                            Icons.chat_bubble_outline_rounded,
                             color: primaryColor,
                             size: 18,
                           ),
@@ -901,7 +900,7 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(
-                            PhosphorIconsRegular.plus,
+                            Icons.add_rounded,
                             color: isDark ? Colors.black : Colors.white,
                             size: 18,
                           ),
@@ -943,7 +942,7 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                       fontFamily: 'DM Sans',
                     ),
                     prefixIcon: Icon(
-                      PhosphorIconsRegular.magnifyingGlass,
+                      Icons.search_rounded,
                       color: theme.colorScheme.onSurface,
                     ),
                     suffixIcon: Row(
@@ -959,7 +958,7 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                           ),
                         IconButton(
                           icon: Icon(
-                            PhosphorIconsRegular.slidersHorizontal,
+                            Icons.tune_rounded,
                             color: _selectedAvailability == 'All' ? primaryColor : const Color(0xFFEDD34E),
                           ),
                           onPressed: _showAvailabilityFilterSheet,
@@ -1039,7 +1038,7 @@ class _HaulerDirectoryScreenState extends State<HaulerDirectoryScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            PhosphorIconsRegular.users,
+                            Icons.groups_outlined,
                             size: 48,
                             color: isDark ? const Color(0xFF8A9A86) : Colors.grey,
                           ),
@@ -1414,7 +1413,7 @@ class _ChatScreenState extends State<ChatScreen> {
         elevation: 0,
         leading: IconButton(
           icon: Icon(
-            PhosphorIconsRegular.caretLeft,
+            Icons.chevron_left_rounded,
             color: theme.colorScheme.onSurface,
           ),
           onPressed: () => Navigator.pop(context),
@@ -1576,7 +1575,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      PhosphorIconsRegular.paperPlaneRight,
+                      Icons.send_rounded,
                       color: isDark ? Colors.black : Colors.white,
                     ),
                   ),

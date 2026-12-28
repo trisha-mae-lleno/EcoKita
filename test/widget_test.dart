@@ -7,11 +7,13 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'package:eco_trade/main.dart';
 
 void main() {
   testWidgets('App builds successfully smoke test', (WidgetTester tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
     // Build our app and trigger a frame.
     await tester.pumpWidget(const EcoTradeApp());
 

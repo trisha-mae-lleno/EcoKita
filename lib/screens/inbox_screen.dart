@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
 import 'hauler_directory_screen.dart';
 
@@ -86,7 +85,7 @@ class _InboxScreenState extends State<InboxScreen> {
         elevation: 0,
         leading: IconButton(
           icon: Icon(
-            PhosphorIconsRegular.caretLeft,
+            Icons.chevron_left_rounded,
             color: theme.colorScheme.onSurface,
           ),
           onPressed: () => Navigator.pop(context),
@@ -179,7 +178,7 @@ class _InboxScreenState extends State<InboxScreen> {
                           ),
                         ),
                         trailing: Icon(
-                          PhosphorIconsRegular.caretRight,
+                          Icons.chevron_right_rounded,
                           color: isDark ? const Color(0xFF8A9A86) : Colors.grey,
                           size: 16,
                         ),
@@ -206,7 +205,7 @@ class _InboxScreenState extends State<InboxScreen> {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                PhosphorIconsRegular.chatsTeardrop,
+                Icons.chat_bubble_outline_rounded,
                 size: 48,
                 color: isDark ? const Color(0xFF6FCF97) : const Color(0xFF4A6F28),
               ),

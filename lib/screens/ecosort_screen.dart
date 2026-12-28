@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/services.dart';
 import '../widgets/ecokita_logo.dart';
@@ -713,7 +712,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(PhosphorIconsRegular.cpu, color: _green, size: 14),
+                    Icon(Icons.memory_rounded, color: _green, size: 14),
                     const SizedBox(width: 6),
                     Text(
                       _hasGradCam ? 'Grad-CAM + LIME' : 'LIME XAI',
@@ -1187,7 +1186,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(PhosphorIconsRegular.info, color: color, size: 16),
+                Icon(Icons.info_outline_rounded, color: color, size: 16),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -1735,7 +1734,7 @@ class _EcoSortScreenState extends State<EcoSortScreen>
         children: [
           Row(
             children: [
-              Icon(PhosphorIconsRegular.sparkle, color: _green, size: 18),
+              Icon(Icons.auto_awesome_rounded, color: _green, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../services/database_service.dart';
 import '../services/locations_data.dart';
 
@@ -129,7 +128,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  PhosphorIconsRegular.checkCircle,
+                  Icons.check_circle_outline_rounded,
                   color: isDark ? const Color(0xFF6FCF97) : const Color(0xFF4A6F28),
                   size: 32,
                 ),
@@ -199,7 +198,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               child: Row(
                 children: [
                   IconButton(
-                    icon: Icon(PhosphorIconsRegular.caretLeft, color: theme.colorScheme.onSurface),
+                    icon: Icon(Icons.chevron_left_rounded, color: theme.colorScheme.onSurface),
                     onPressed: () => Navigator.pop(context),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
@@ -236,7 +235,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       ),
                       child: Row(
                         children: [
-                          Icon(PhosphorIconsRegular.truck, color: primaryColor, size: 28),
+                          Icon(Icons.local_shipping_outlined, color: primaryColor, size: 28),
                           const SizedBox(width: 16),
                           Expanded(
                             child: Column(
@@ -310,7 +309,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                                   ))
                               .toList(),
                           onChanged: (val) => setState(() => _selectedBarangay = val),
-                          icon: Icon(PhosphorIconsRegular.caretDown, color: theme.colorScheme.onSurface),
+                          icon: Icon(Icons.keyboard_arrow_down_rounded, color: theme.colorScheme.onSurface),
                         ),
                       ),
                     ),
@@ -370,13 +369,13 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                         ),
                         child: Column(
                           children: [
-                            _buildScheduleRow(theme, PhosphorIconsRegular.calendar, 'Pickup Days', schedule['days']!),
+                            _buildScheduleRow(theme, Icons.calendar_today_outlined, 'Pickup Days', schedule['days']!),
                             Divider(height: 24, color: borderColor),
-                            _buildScheduleRow(theme, PhosphorIconsRegular.clock, 'Pickup Time', schedule['times']!),
+                            _buildScheduleRow(theme, Icons.access_time_rounded, 'Pickup Time', schedule['times']!),
                             Divider(height: 24, color: borderColor),
-                            _buildScheduleRow(theme, PhosphorIconsRegular.recycle, 'Accepted Waste', schedule['categories']!),
+                            _buildScheduleRow(theme, Icons.recycling_rounded, 'Accepted Waste', schedule['categories']!),
                             Divider(height: 24, color: borderColor),
-                            _buildScheduleRow(theme, PhosphorIconsRegular.wallet, 'Collection Fee', schedule['fee']!),
+                            _buildScheduleRow(theme, Icons.account_balance_wallet_outlined, 'Collection Fee', schedule['fee']!),
                           ],
                         ),
                       ),
@@ -393,7 +392,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                         ),
                         child: Row(
                           children: const [
-                            Icon(PhosphorIconsRegular.lightbulb, color: Color(0xFFE6C200), size: 20),
+                            Icon(Icons.lightbulb_outline_rounded, color: Color(0xFFE6C200), size: 20),
                             SizedBox(width: 12),
                             Expanded(
                               child: Text(
