@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'home_screen.dart';
 import 'green_map_screen.dart';
@@ -16,21 +16,26 @@ class MainLayout extends StatefulWidget {
 class _MainLayoutState extends State<MainLayout> {
   int _currentIndex = 0;
 
-  late final List<Widget> _screens = [
-    HomeScreen(onSwitchTab: (index) => setState(() => _currentIndex = index)),
-    const GreenMapScreen(),
-    const EcoSortScreen(),
-    const HaulerDirectoryScreen(),
-    const ProfileScreen(),
-  ];
+  late final Widget _homeScreen = HomeScreen(
+    onSwitchTab: (index) => setState(() => _currentIndex = index),
+  );
+  final Widget _mapScreen = const GreenMapScreen();
+  final Widget _haulerScreen = const HaulerDirectoryScreen();
+  final Widget _profileScreen = const ProfileScreen();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        child: _screens[_currentIndex],
+      body: IndexedStack(
+        index: _currentIndex,
+        children: [
+          _homeScreen,
+          _mapScreen,
+          EcoSortScreen(isActive: _currentIndex == 2),
+          _haulerScreen,
+          _profileScreen,
+        ],
       ),
       bottomNavigationBar: Container(
         padding: const EdgeInsets.only(bottom: 24, top: 12),
@@ -74,14 +79,14 @@ class _MainLayoutState extends State<MainLayout> {
           children: [
             Icon(
               icon,
-              color: isSelected ? primaryColor : onSurfaceColor.withOpacity(0.4),
+              color: isSelected ? primaryColor : onSurfaceColor.withValues(alpha: 0.4),
               size: 24,
             ),
             const SizedBox(height: 4),
             Text(
               label,
               style: TextStyle(
-                color: isSelected ? primaryColor : onSurfaceColor.withOpacity(0.4),
+                color: isSelected ? primaryColor : onSurfaceColor.withValues(alpha: 0.4),
                 fontSize: 10,
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                 fontFamily: 'DM Sans',
@@ -124,7 +129,7 @@ class _MainLayoutState extends State<MainLayout> {
               boxShadow: [
                 if (isSelected)
                   BoxShadow(
-                    color: primaryColor.withOpacity(0.3),
+                    color: primaryColor.withValues(alpha: 0.3),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
@@ -140,7 +145,7 @@ class _MainLayoutState extends State<MainLayout> {
           Text(
             'EcoSort',
             style: TextStyle(
-              color: isSelected ? primaryColor : onSurfaceColor.withOpacity(0.4),
+              color: isSelected ? primaryColor : onSurfaceColor.withValues(alpha: 0.4),
               fontSize: 10,
               fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
               fontFamily: 'DM Sans',

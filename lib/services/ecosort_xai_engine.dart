@@ -545,8 +545,8 @@ class EcoSortXaiEngine {
     );
   }
 
-  /// Computes true client-side Grad-CAM / CAM from dual-output conv features [H][W][C]
-  /// and exported dense layer weights [C][numClasses].
+  /// Computes true client-side Grad-CAM / CAM from dual-output conv features `[H][W][C]`
+  /// and exported dense layer weights `[C][numClasses]`.
   static GradCamResult computeGradCam({
     required int classIdx,
     required List<List<List<double>>> convFeatures, // [H][W][C]
@@ -556,20 +556,58 @@ class EcoSortXaiEngine {
     final w = convFeatures.first.length;
     final c = convFeatures.first.first.length;
 
-    final raw = List<double>.filled(h * w, 0.0);
+    final flat = Float32List(h * w * c);
+    int ptr = 0;
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final feats = convFeatures[y][x];
+        for (int ch = 0; ch < c; ch++) {
+          flat[ptr++] = feats[ch];
+        }
+      }
+    }
+    return computeGradCamFlat(
+      classIdx: classIdx,
+      convFeaturesFlat: flat,
+      gridH: h,
+      gridW: w,
+      channels: c,
+      classWeights: classWeights,
+    );
+  }
+
+  /// Zero-overhead Grad-CAM computed directly from a flat `[H * W * C]`
+  /// `Float32List` feature map extracted from TFLite output tensor 1.
+  static GradCamResult computeGradCamFlat({
+    required int classIdx,
+    required Float32List convFeaturesFlat,
+    required int gridH,
+    required int gridW,
+    required int channels,
+    required GradCamWeights classWeights,
+  }) {
+    final usableChannels = math.min(channels, classWeights.channels);
+    final raw = List<double>.filled(gridH * gridW, 0.0);
     double maxRaw = 0.0;
     int bestRow = 0, bestCol = 0;
 
-    for (int y = 0; y < h; y++) {
-      for (int x = 0; x < w; x++) {
+    // Pre-extract target class weights into a tight Float32List for fast inner loop
+    final classW = Float32List(usableChannels);
+    for (int ch = 0; ch < usableChannels; ch++) {
+      final row = classWeights.weights[ch];
+      classW[ch] = classIdx < row.length ? row[classIdx] : 0.0;
+    }
+
+    for (int y = 0; y < gridH; y++) {
+      for (int x = 0; x < gridW; x++) {
+        final base = (y * gridW + x) * channels;
         double sum = 0.0;
-        final feats = convFeatures[y][x];
-        for (int ch = 0; ch < c && ch < classWeights.channels; ch++) {
-          sum += feats[ch] * classWeights.weights[ch][classIdx];
+        for (int ch = 0; ch < usableChannels; ch++) {
+          sum += convFeaturesFlat[base + ch] * classW[ch];
         }
         // ReLU: keep only features with positive influence on target class
         final val = sum > 0.0 ? sum : 0.0;
-        raw[y * w + x] = val;
+        raw[y * gridW + x] = val;
         if (val > maxRaw) {
           maxRaw = val;
           bestRow = y;
@@ -582,13 +620,13 @@ class EcoSortXaiEngine {
         ? raw.map((v) => (v / maxRaw).clamp(0.0, 1.0)).toList()
         : List<double>.filled(raw.length, 0.0);
 
-    final png = _renderGridHeatmapPng(norm, w, h, outSize: 224);
-    final hotspot = spatialLabel((bestCol + 0.5) / w, (bestRow + 0.5) / h);
+    final png = _renderGridHeatmapPng(norm, gridW, gridH, outSize: 224);
+    final hotspot = spatialLabel((bestCol + 0.5) / gridW, (bestRow + 0.5) / gridH);
 
     return GradCamResult(
       classIdx: classIdx,
-      gridH: h,
-      gridW: w,
+      gridH: gridH,
+      gridW: gridW,
       normalizedScores: norm,
       maxRawActivation: maxRaw,
       hotspotLabel: hotspot,
@@ -690,8 +728,8 @@ class EcoSortXaiEngine {
     final smoothPng = _renderGridHeatmapPng(gridNorm, grid, grid, outSize: w);
 
     return (
-      Uint8List.fromList(img.encodePng(overlayImg)),
-      Uint8List.fromList(img.encodePng(maskImg)),
+      Uint8List.fromList(img.encodePng(overlayImg, level: 1, filter: img.PngFilter.none)),
+      Uint8List.fromList(img.encodePng(maskImg, level: 1, filter: img.PngFilter.none)),
       smoothPng,
     );
   }
@@ -734,7 +772,9 @@ class EcoSortXaiEngine {
       }
     }
 
-    return Uint8List.fromList(img.encodePng(heatImg));
+    return Uint8List.fromList(
+      img.encodePng(heatImg, level: 1, filter: img.PngFilter.none),
+    );
   }
 
   /// Returns `[R, G, B, A]` for a Jet colormap value in `[0, 1]`.
