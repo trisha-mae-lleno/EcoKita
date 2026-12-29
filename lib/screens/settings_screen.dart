@@ -128,7 +128,7 @@ class SettingsScreen extends StatelessWidget {
                     final isCloudSynced = DatabaseService.instance.currentUserId != null;
                     return Column(
                       children: [
-                        _buildInfoRow(theme, 'Version', '1.0.5'),
+                        _buildInfoRow(theme, 'Version', '1.0.6'),
                         const Divider(height: 24, color: Color(0xFFE8EDE0)),
                         _buildInfoRow(theme, 'Developer', 'Team EcoKita'),
                         const Divider(height: 24, color: Color(0xFFE8EDE0)),
